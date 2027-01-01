@@ -4,6 +4,7 @@
  * + PKCE (S256 only) with a consent page behind Google sign-in, refresh token rotation, revocation.
  */
 import type { Ctx } from "./application.ts";
+import { APP_NAME } from "./brand.ts";
 import { pkceChallenge } from "./crypto.ts";
 import { sha256 } from "./crypto.ts";
 import { readJson, redirect, type Router } from "./http.ts";
@@ -43,13 +44,13 @@ function consentPage(p: { clientName: string; email: string; redirectHost: strin
     .join("");
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Allow access · MCQ Form Builder</title>
+<title>Allow access · ${APP_NAME}</title>
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@500&family=Inter:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="/assets/styles.css"></head>
 <body>
-<header class="top"><div class="top-inner"><span class="brand"><img src="/assets/favicon.svg" width="22" height="22" alt="">MCQ Form Builder</span>
+<header class="top"><div class="top-inner"><span class="brand"><img src="/assets/favicon.svg" width="22" height="22" alt="">${APP_NAME}</span>
 <div class="account"><span>${esc(p.email)}</span></div></div></header>
 <main class="page narrow">
   <section class="panel section consent">
@@ -93,7 +94,7 @@ async function checkAuthorize(ctx: Ctx, q: URLSearchParams) {
 
 function textPage(status: number, message: string) {
   return new Response(
-    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Can't connect · MCQ Form Builder</title><link rel="stylesheet" href="/assets/styles.css"><main class="page narrow"><section class="panel section"><h1 class="page-title">Can't connect</h1><p class="hint">${esc(message)}</p></section></main>`,
+    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Can't connect · ${APP_NAME}</title><link rel="stylesheet" href="/assets/styles.css"><main class="page narrow"><section class="panel section"><h1 class="page-title">Can't connect</h1><p class="hint">${esc(message)}</p></section></main>`,
     { status, headers: { "content-type": "text/html; charset=utf-8" } },
   );
 }
@@ -106,7 +107,7 @@ export function registerOAuthRoutes(r: Router<Ctx>) {
       authorization_servers: [ctx.cfg.baseUrl],
       scopes_supported: [MCP_SCOPE],
       bearer_methods_supported: ["header"],
-      resource_name: "MCQ Form Builder",
+      resource_name: APP_NAME,
     });
   r.on("GET", "/.well-known/oauth-protected-resource", protectedResource);
   r.on("GET", "/.well-known/oauth-protected-resource/mcp", protectedResource);

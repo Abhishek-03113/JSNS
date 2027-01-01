@@ -3,3 +3,6 @@
  * `bun run embed` so the deployed function reads nothing from disk.
  */
 export { ASSETS, MIGRATIONS } from "./generated/assets.ts";
+
+/** Embedded for the same reason; used in PDF reports. */
+export { FONTS } from "./generated/fonts.ts";

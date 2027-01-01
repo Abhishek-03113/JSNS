@@ -4,6 +4,7 @@
  * through its `mcp` capability with the viewer's own connector credentials.
  */
 import { formJson, readFormBody, runCreate, type Ctx } from "./application.ts";
+import { APP_NAME } from "./brand.ts";
 import type { User } from "./db.ts";
 import { AppError } from "./errors.ts";
 import { missingScopes } from "./google/oauth.ts";
@@ -64,7 +65,7 @@ const TOOLS = [
   {
     name: "get_account",
     title: "Account status",
-    description: "Who is signed in to MCQ Form Builder and whether forms can be created for them.",
+    description: `Who is signed in to ${APP_NAME} and whether forms can be created for them.`,
     inputSchema: { type: "object", properties: {} },
     outputSchema: {
       type: "object",
@@ -94,7 +95,7 @@ const TOOLS = [
   {
     name: "list_google_forms",
     title: "List Google Forms",
-    description: "Forms made through MCQ Form Builder for the signed-in user, newest first, with edit and student links.",
+    description: `Forms made through ${APP_NAME} for the signed-in user, newest first, with edit and student links.`,
     inputSchema: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 50, default: 20 } } },
     outputSchema: {
       type: "object",
@@ -134,9 +135,9 @@ async function callTool(ctx: Ctx, user: User, name: string, args: Record<string,
     if (name === "get_account") {
       const missing = missingScopes(user.scopes);
       const problem = !user.refresh_token_enc
-        ? "Google sign-in has expired. Sign in again on the MCQ Form Builder site."
+        ? `Google sign-in has expired. Sign in again on the ${APP_NAME} site.`
         : missing.length
-          ? "Google permission to manage Forms is missing. Sign in again on the MCQ Form Builder site and allow it."
+          ? `Google permission to manage Forms is missing. Sign in again on the ${APP_NAME} site and allow it.`
           : !ctx.cfg.executorScriptId
             ? "The form-making script isn't set up on the server yet."
             : null;
@@ -197,7 +198,7 @@ async function handleOne(ctx: Ctx, user: User, msg: RpcRequest): Promise<object 
       return reply({
         protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "mcq-form-builder", title: "MCQ Form Builder", version: "0.2.0" },
+        serverInfo: { name: "mcq-form-builder", title: APP_NAME, version: "0.2.0" },
         instructions:
           "Creates graded Google Forms quizzes in the user's Google Drive. Send create_google_form the payload built by the MCQ Form Builder (title, settings, items of sections and questions with a 0-based answer index).",
       });

@@ -3,6 +3,8 @@
  * Styles are inlined so the page renders even when the app itself failed to start.
  */
 
+import { APP_NAME } from "../brand.ts";
+
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 export interface ErrorPageAction {
@@ -27,7 +29,7 @@ export function errorPage(o: ErrorPageOptions): Response {
     .join("");
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(o.title.replace(/\.$/, ""))} · MCQ Form Builder</title>
+<title>${esc(o.title.replace(/\.$/, ""))} · ${APP_NAME}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@500&family=Inter:wght@400;500&display=swap">
 <style>
@@ -48,7 +50,7 @@ p { margin: 0; color: var(--ink-body); max-width: 60ch; }
 .ref { font: 400 12px/19px var(--sans); color: var(--ink-faint); border-top: 1px solid var(--line); padding-top: 18px; }
 </style></head>
 <body><div class="wrap">
-  <a class="bar" href="/"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="20" height="20" rx="6" fill="#181614"/><circle cx="7" cy="8" r="1.8" fill="none" stroke="#fffffd" stroke-width="1.3"/><circle cx="7" cy="14" r="1.8" fill="#4078e8"/><rect x="11" y="7.3" width="6" height="1.4" rx=".7" fill="#fffffd"/><rect x="11" y="13.3" width="6" height="1.4" rx=".7" fill="#fffffd"/></svg>MCQ Form Builder</a>
+  <a class="bar" href="/"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="20" height="20" rx="6" fill="#181614"/><circle cx="7" cy="8" r="1.8" fill="none" stroke="#fffffd" stroke-width="1.3"/><circle cx="7" cy="14" r="1.8" fill="#4078e8"/><rect x="11" y="7.3" width="6" height="1.4" rx=".7" fill="#fffffd"/><rect x="11" y="13.3" width="6" height="1.4" rx=".7" fill="#fffffd"/></svg>${APP_NAME}</a>
   <div class="head">
     <h1>${esc(o.title.replace(/\.$/, ""))}</h1>
     <p>${esc(o.message)}</p>

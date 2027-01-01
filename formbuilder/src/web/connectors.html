@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Connectors · MCQ Form Builder</title>
+<title>Connectors · {{APP_NAME}}</title>
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,10 +14,11 @@
 
 <header class="top">
   <div class="top-inner">
-    <a class="brand" href="/"><img src="/assets/favicon.svg" width="22" height="22" alt="">MCQ Form Builder</a>
+    <a class="brand" href="/"><img src="/assets/favicon.svg" width="22" height="22" alt="">{{APP_NAME}}</a>
     <nav class="nav" aria-label="Main">
       <a href="/">New quiz</a>
       <a href="/forms">Forms</a>
+      <a href="/school">School</a>
       <a href="/connectors" aria-current="page">Connectors</a>
     </nav>
     <div class="account">
@@ -38,7 +39,7 @@
       <code class="link-url" id="mcp-url"></code>
       <span id="mcp-copy"></span>
     </div>
-    <p class="hint">Add it in Claude under Settings, Connectors, as a custom connector named <b>MCQ Form Builder</b></p>
+    <p class="hint">Add it in Claude under Settings, Connectors, as a custom connector named <b>MCQ Form Builder</b>, the name the Claude artifact looks for</p>
     <div class="rows" id="connections"></div>
   </section>
 

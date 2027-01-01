@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="mr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>School · {{APP_NAME}}</title>
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@500&family=Inter:wght@400;500;600&family=Noto+Sans+Devanagari:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="/"><img src="/assets/favicon.svg" width="22" height="22" alt="">{{APP_NAME}}</a>
+    <nav class="nav" aria-label="Main">
+      <a href="/" data-message="shell.newQuiz">New quiz</a>
+      <a href="/forms" data-message="shell.forms">Forms</a>
+      <a href="/school" aria-current="page" data-message="shell.school">School</a>
+      <a href="/connectors" data-message="shell.connectors">Connectors</a>
+    </nav>
+    <div class="account">
+      <img id="avatar" alt="" hidden referrerpolicy="no-referrer">
+      <span id="account"></span>
+      <button class="text-btn" id="signout" type="button" data-message="shell.signOut">Sign out</button>
+    </div>
+  </div>
+</header>
+
+<main class="page">
+  <div class="school-bar">
+    <select class="input" id="school" hidden></select>
+    <div class="tabs" role="group" aria-label="भाषा / Language">
+      <button class="tab" type="button" data-language="mr" lang="mr">मराठी</button>
+      <button class="tab" type="button" data-language="en" lang="en">English</button>
+    </div>
+  </div>
+  <nav class="subnav" id="sections" hidden></nav>
+  <div id="view" class="workspace"></div>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script type="module" src="/assets/school.js"></script>
+</body>
+</html>

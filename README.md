@@ -219,7 +219,7 @@ Feel free to add more tools or enhance existing functionality!
 
 ---
 
-## MCQ Form Builder API (`formbuilder/`)
+## Paperless (`formbuilder/`)
 
-A separate Bun + TypeScript service that runs Google Apps Script as the signed-in user to turn MCQ
-Form Builder payloads into graded Google Forms. See [`formbuilder/README.md`](formbuilder/README.md).
+A separate Bun + TypeScript app for teachers: school records, mid-day meal accounts and reports, and
+question papers turned into graded Google Forms. See [`formbuilder/README.md`](formbuilder/README.md).

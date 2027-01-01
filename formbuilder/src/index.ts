@@ -1,4 +1,5 @@
 import { createApp, type App } from "./application.ts";
+import { APP_NAME } from "./brand.ts";
 import { loadConfig, type Config } from "./config.ts";
 import { isDatabaseUnavailable } from "./http.ts";
 import { PAGES, wantsHtml } from "./web/errorPage.ts";
@@ -36,7 +37,7 @@ function start(): Promise<App> {
       app = a;
       lastFailure = null;
       if (!cfg!.executorScriptId) console.warn("APPS_SCRIPT_EXECUTOR_ID is not set: sign-in works, but creating forms will fail until you run `bun run setup:executor`.");
-      console.log(`MCQ Form Builder ready (public URL ${cfg!.baseUrl})`);
+      console.log(`${APP_NAME} ready (public URL ${cfg!.baseUrl})`);
       return a;
     })
     .catch((e) => {
