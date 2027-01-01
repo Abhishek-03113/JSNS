@@ -22,6 +22,7 @@ export function pkceChallenge(verifier: string): string {
 export class Sealer {
   private keyPromise: Promise<CryptoKey>;
   constructor(secret: string) {
+    // The label keeps the app's former name: a new one would make every stored Google token unreadable.
     const raw = new Uint8Array(new Bun.CryptoHasher("sha256").update("formbuilder:token-key:" + secret).digest());
     this.keyPromise = crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
   }

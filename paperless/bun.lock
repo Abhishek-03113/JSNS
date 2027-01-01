@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "mcq-formbuilder",
+      "name": "paperless",
       "dependencies": {
         "pdfkit": "0.17.2",
       },

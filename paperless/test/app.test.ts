@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url);
 const MCQ = require("./fixtures/artifact-mcq.cjs");
 const EXAMPLE: string = require("./fixtures/example-paper.cjs");
 
-const DB_URL = process.env.TEST_DATABASE_URL || "postgres://postgres:postgres@localhost:5432/formbuilder_test";
+const DB_URL = process.env.TEST_DATABASE_URL || "postgres://postgres:postgres@localhost:5432/paperless_test";
 const BASE = "http://app.test";
 
 /** What the artifact sends: its own buildPayload() and buildScript() for the example paper. */
@@ -90,11 +90,11 @@ afterAll(async () => {
 beforeEach(() => google.setGrantedScopes(undefined));
 
 describe("payload + script", () => {
-  test("the API renders the same script the artifact shows", () => {
+  test("the API renders the same script the artifact shows, under this app's name", () => {
     const { payload, script } = artifactPayload();
     const v = validatePayload(payload);
     expect(v.ok).toBe(true);
-    if (v.ok) expect(buildScript(v.payload)).toBe(script);
+    if (v.ok) expect(buildScript(v.payload)).toBe(script.replace("Made with MCQ Form Builder.", "Made with Paperless."));
   });
 
   test("rejects payloads Google Forms would choke on", () => {

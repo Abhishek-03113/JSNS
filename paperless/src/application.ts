@@ -102,7 +102,7 @@ function safeReturnTo(v: string | null): string {
  * text, stored for the dashboard; when it is missing the same script is rendered from the payload.
  */
 export function readFormBody(body: Record<string, unknown>): { payload: FormPayload; script: string; warnings: string[] } {
-  if (body.payload === undefined) throw new AppError(400, "missing_payload", 'Send { "payload": { title, items, ... } } as built by the MCQ Form Builder.');
+  if (body.payload === undefined) throw new AppError(400, "missing_payload", 'Send { "payload": { title, items, ... } } as built by the quiz maker.');
   const v = validatePayload(body.payload);
   if (!v.ok) throw new AppError(422, "invalid_payload", "The form payload has problems.", { errors: v.errors });
   let script: string;

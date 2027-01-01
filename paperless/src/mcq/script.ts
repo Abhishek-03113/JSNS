@@ -3,6 +3,8 @@
  * Parsing papers stays in the artifact; this module only validates the payload and renders the
  * standalone script (same template as the artifact's MCQ.buildScript()) for storage.
  */
+import { APP_NAME } from "../brand.ts";
+
 export type PayloadItem = { section: string; help: string } | { q: string; options: string[]; answer: number; word?: string };
 
 export interface FormPayload {
@@ -27,13 +29,13 @@ export function unansweredCount(p: FormPayload): number {
   return p.items.filter((i) => "q" in i && i.answer < 0).length;
 }
 
-/** The standalone script a teacher can paste into script.google.com. Identical to the artifact's output. */
+/** The standalone script a teacher can paste into script.google.com. The artifact's output, credited to this app. */
 export function buildScript(p: FormPayload): string {
   const j = (v: unknown) => JSON.stringify(v);
   return [
     "/**",
     " * " + p.title.replace(/\*\//g, "* /") + " - Google Form (Quiz) generator",
-    " * " + questionCount(p) + " questions. Made with MCQ Form Builder.",
+    " * " + questionCount(p) + " questions. Made with " + APP_NAME + ".",
     " *",
     " * How to use:",
     " *   1. Go to https://script.google.com and click New project",

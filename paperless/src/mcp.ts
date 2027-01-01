@@ -1,6 +1,6 @@
 /**
  * Remote MCP server (Streamable HTTP transport, stateless, JSON responses) at POST /mcp.
- * claude.ai adds it as a custom connector; the MCQ Form Builder artifact then calls these tools
+ * claude.ai adds it as a custom connector; the connected artifact (see artifact/) then calls these tools
  * through its `mcp` capability with the viewer's own connector credentials.
  */
 import { formJson, readFormBody, runCreate, type Ctx } from "./application.ts";
@@ -14,7 +14,7 @@ const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
 const PAYLOAD_SCHEMA = {
   type: "object",
-  description: "The quiz, exactly as the MCQ Form Builder's MCQ.buildPayload() returns it.",
+  description: "The quiz, exactly as the quiz maker's MCQ.buildPayload() returns it.",
   required: ["title", "items"],
   properties: {
     title: { type: "string", description: "Form title." },
@@ -198,9 +198,9 @@ async function handleOne(ctx: Ctx, user: User, msg: RpcRequest): Promise<object 
       return reply({
         protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "mcq-form-builder", title: APP_NAME, version: "0.2.0" },
+        serverInfo: { name: "paperless", title: APP_NAME, version: "0.2.0" },
         instructions:
-          "Creates graded Google Forms quizzes in the user's Google Drive. Send create_google_form the payload built by the MCQ Form Builder (title, settings, items of sections and questions with a 0-based answer index).",
+          "Creates graded Google Forms quizzes in the user's Google Drive. Send create_google_form the payload built by the quiz maker (title, settings, items of sections and questions with a 0-based answer index).",
       });
     }
     case "ping":

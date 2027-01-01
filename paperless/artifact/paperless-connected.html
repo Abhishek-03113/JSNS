@@ -1,4 +1,4 @@
-<title>Connected MCQ Form Builder</title>
+<title>Connected Paperless</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -228,7 +228,7 @@ footer { border-top: 1px solid var(--line); padding-top: 18px; display: flex; ju
   <header class="bar">
     <div class="brand">
       <svg viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="20" height="20" rx="6" fill="#181614"/><circle cx="7" cy="8" r="1.8" fill="none" stroke="#fffffd" stroke-width="1.3"/><circle cx="7" cy="14" r="1.8" fill="#4078e8"/><rect x="11" y="7.3" width="6" height="1.4" rx=".7" fill="#fffffd"/><rect x="11" y="13.3" width="6" height="1.4" rx=".7" fill="#fffffd"/></svg>
-      MCQ Form Builder
+      Paperless
     </div>
     <div class="bar-note">Your paper is read in this browser. Only the finished quiz is sent, when you make the form.</div>
   </header>
@@ -316,7 +316,7 @@ footer { border-top: 1px solid var(--line); padding-top: 18px; display: flex; ju
     <div class="card">
       <div class="make-head">
         <h3 class="card-title">Google Forms</h3>
-        <span class="conn" id="conn" aria-live="polite">Checking the MCQ Form Builder connector...</span>
+        <span class="conn" id="conn" aria-live="polite">Checking the Paperless connector...</span>
       </div>
       <div class="warnbar" id="warn" hidden></div>
       <div class="make-row">
@@ -325,17 +325,17 @@ footer { border-top: 1px solid var(--line); padding-top: 18px; display: flex; ju
       </div>
       <div class="made panel" id="made" hidden></div>
       <div class="setup" id="setup" hidden>
-        <p id="setup-lede">To make forms from here, add MCQ Form Builder as a connector in Claude. You only do this once.</p>
+        <p id="setup-lede">To make forms from here, add Paperless as a connector in Claude. You only do this once.</p>
         <div class="linkrow">
           <div class="linkrow-text">
             <span class="linkrow-label">Connector URL</span>
-            <span class="linkrow-url" id="connector-url">https://mcq-formbuilder.vercel.app/mcp</span>
+            <span class="linkrow-url" id="connector-url">https://paperless.abhiabhi.xyz/mcp</span>
           </div>
           <div class="linkrow-actions"><button class="btn btn-grey" id="connector-copy" type="button">Copy</button></div>
         </div>
         <ol class="steps">
           <li><span>In Claude, open <b>Settings</b>, then <b>Connectors</b>, and choose <b>Add custom connector</b>.</span></li>
-          <li><span>Name it <code>MCQ Form Builder</code> exactly and paste the URL above.</span></li>
+          <li><span>Name it <code>Paperless</code> exactly and paste the URL above.</span></li>
           <li><span>Click <b>Connect</b>, sign in with your Google account and choose <b>Allow</b>.</span></li>
           <li><span>Come back here and press <b>Make the Google Form</b>.</span></li>
         </ol>
@@ -366,7 +366,7 @@ footer { border-top: 1px solid var(--line); padding-top: 18px; display: flex; ju
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
-/* MCQ Form Builder core: paper text to quiz model, quiz model to the form payload. */
+/* Paperless core: paper text to quiz model, quiz model to the form payload. */
 var MCQ = (function () {
   var DEV_DIGITS = '०१२३४५६७८९';
   var LABEL_SETS = [
@@ -867,8 +867,8 @@ if (typeof module !== 'undefined') module.exports = MCQ;
     };
   }
 
-  /* Google Forms through the MCQ Form Builder connector */
-  var SERVER = 'MCQ Form Builder';
+  /* Google Forms through the Paperless connector */
+  var SERVER = 'Paperless';
   var mcp = null, making = false, watching = false, made = null;
 
   function renderMake() {
@@ -952,20 +952,20 @@ if (typeof module !== 'undefined') module.exports = MCQ;
   /* One message per connector error code, each with the step that fixes it. */
   function connectorError(e, forWrite) {
     var code = e && e.code;
-    if (code === 'server_not_connected' || code === 'server_not_found') { showSetup(); setConn('Not connected in Claude', 'error'); return 'MCQ Form Builder isn\'t connected in Claude yet. Add it with the steps below, then press the button again.'; }
-    if (code === 'needs_reauth') { setConn('Reconnect needed', 'error'); return 'Your MCQ Form Builder connection expired. Reconnect it in Claude Settings, Connectors, then try again.'; }
-    if (code === 'selection_required') return 'You have more than one connector named MCQ Form Builder. Choose one when Claude asks, or rename the extra one.';
-    if (code === 'not_in_manifest') return 'MCQ Form Builder is turned off for this page. Turn it on from this page\'s Permissions menu.';
-    if (code === 'approval_required') return 'Claude needs your approval to use MCQ Form Builder here. Press the button again and choose Allow.';
-    if (code === 'blocked_by_policy') return 'Your organization doesn\'t allow the MCQ Form Builder connector.';
+    if (code === 'server_not_connected' || code === 'server_not_found') { showSetup(); setConn('Not connected in Claude', 'error'); return 'Paperless isn\'t connected in Claude yet. Add it with the steps below, then press the button again.'; }
+    if (code === 'needs_reauth') { setConn('Reconnect needed', 'error'); return 'Your Paperless connection expired. Reconnect it in Claude Settings, Connectors, then try again.'; }
+    if (code === 'selection_required') return 'You have more than one connector named Paperless. Choose one when Claude asks, or rename the extra one.';
+    if (code === 'not_in_manifest') return 'Paperless is turned off for this page. Turn it on from this page\'s Permissions menu.';
+    if (code === 'approval_required') return 'Claude needs your approval to use Paperless here. Press the button again and choose Allow.';
+    if (code === 'blocked_by_policy') return 'Your organization doesn\'t allow the Paperless connector.';
     if (code === 'tool_error') {
       var sc = e.result && e.result.structuredContent;
       return (sc && sc.error && sc.error.message) || e.message || 'The form couldn\'t be made.';
     }
     if (code === 'not_granted' || code === 'capability_disabled' || code === 'capability_removed') return 'Making forms isn\'t available in this view. Open this page in Claude.';
     if (forWrite && (code === 'server_unavailable' || code === 'upstream_error' || code === 'cancelled' || code === 'rate_limited'))
-      return 'MCQ Form Builder didn\'t answer in time, so the form may still have been made. Check Your recent forms before pressing again.';
-    if (code === 'server_unavailable') return 'MCQ Form Builder isn\'t answering right now. Try again in a minute.';
+      return 'Paperless didn\'t answer in time, so the form may still have been made. Check Your recent forms before pressing again.';
+    if (code === 'server_unavailable') return 'Paperless isn\'t answering right now. Try again in a minute.';
     return 'Something went wrong with the connector' + (e && e.message ? ': ' + e.message : '.');
   }
 
@@ -1036,7 +1036,7 @@ if (typeof module !== 'undefined') module.exports = MCQ;
         } else if (found && found.status === 'failed') {
           makeStatus(found.error || 'The form couldn\'t be made.', true);
         } else {
-          makeStatus('Nothing was made, so it\'s safe to press the button again.' + (code === 'upstream_error' ? ' If Claude asks to allow MCQ Form Builder, choose Allow.' : ''), true);
+          makeStatus('Nothing was made, so it\'s safe to press the button again.' + (code === 'upstream_error' ? ' If Claude asks to allow Paperless, choose Allow.' : ''), true);
         }
       }, function () { makeStatus(connectorError(e, true), true); });
     }).then(function () { making = false; renderMake(); });
@@ -1183,7 +1183,7 @@ if (typeof module !== 'undefined') module.exports = MCQ;
       return mcp.listTools(SERVER).then(function (r) {
         var info = (r.servers || []).filter(function (x) { return x.server === SERVER; })[0];
         if (!info) { setConn('Not connected in Claude', 'error'); showSetup(); return; }
-        if (info.authStatus === 'needs_reauth') { setConn('Reconnect MCQ Form Builder in Claude Settings, Connectors.', 'error'); return; }
+        if (info.authStatus === 'needs_reauth') { setConn('Reconnect Paperless in Claude Settings, Connectors.', 'error'); return; }
         setConn('Connector found');
         startWatches();
       }, function (e) { setConn(connectorError(e, false), 'error'); });

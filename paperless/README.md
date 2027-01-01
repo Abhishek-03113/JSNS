@@ -132,7 +132,7 @@ Executable deployment. Then:
 ## Claude connector (MCP)
 
 The app is also a remote MCP server at `<BASE_URL>/mcp`, so it can be added to claude.ai as a custom
-connector and called from the MCQ Form Builder artifact. claude.ai connects with OAuth, which
+connector and called from the connected artifact (`artifact/`). claude.ai connects with OAuth, which
 this app provides itself:
 
 - discovery: `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server`
@@ -146,8 +146,8 @@ Tools: `get_account` (who is signed in, whether forms can be made), `create_goog
 (`{ payload }`, returns the edit and student links), `list_google_forms`. Connector tokens only
 work on `/mcp`; the Connectors page lists connected apps and can disconnect them.
 
-To connect: Claude → Settings → Connectors → Add custom connector, name it **MCQ Form Builder**
-(the app's former name, which the published artifact still calls the connector by) and use the URL `<BASE_URL>/mcp`.
+To connect: Claude → Settings → Connectors → Add custom connector, name it **Paperless**
+(the artifact calls the connector by this name) and use the URL `<BASE_URL>/mcp`.
 
 Why a Google OAuth client is still needed: claude.ai signs in to *this app*, and this app signs in to
 *Google*, because the Apps Script runs as the teacher. Google only issues tokens to an OAuth client
@@ -212,7 +212,7 @@ is stored with `status: "failed"` and returned in `error.details.form`.
 ## Tests
 
 ```bash
-bun test          # needs Postgres: TEST_DATABASE_URL (default postgres://postgres:postgres@localhost:5432/formbuilder_test)
+bun test          # needs Postgres: TEST_DATABASE_URL (default postgres://postgres:postgres@localhost:5432/paperless_test)
 bun run typecheck
 ```
 

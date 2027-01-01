@@ -15,7 +15,7 @@ const cfg = loadConfig({
   GOOGLE_CLIENT_SECRET: "mock-secret",
   SESSION_SECRET: "mock-session-secret-mock-session-secret",
   APPS_SCRIPT_EXECUTOR_ID: "mock-executor",
-  DATABASE_URL: process.env.DATABASE_URL || "postgres://postgres:postgres@localhost:5432/formbuilder",
+  DATABASE_URL: process.env.DATABASE_URL || "postgres://postgres:postgres@localhost:5432/paperless",
   CORS_ORIGINS: process.env.CORS_ORIGINS || "*",
   ...mockEnv(google),
 });

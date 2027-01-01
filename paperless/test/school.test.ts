@@ -8,7 +8,7 @@ import { addDays, today } from "../src/school/calendar.ts";
 import { DEFAULT_NORMS } from "../src/school/meals/defaultNorms.ts";
 import { mockEnv, startMockGoogle, type MockGoogle } from "./mockGoogle.ts";
 
-const DB_URL = process.env.TEST_DATABASE_URL || "postgres://postgres:postgres@localhost:5432/formbuilder_test";
+const DB_URL = process.env.TEST_DATABASE_URL || "postgres://postgres:postgres@localhost:5432/paperless_test";
 const BASE = "http://app.test";
 const TUESDAY = "2026-12-01";
 const SUNDAY = "2026-12-06";
