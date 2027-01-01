@@ -11,6 +11,7 @@ Postgres (Supabase works) with its edit, student and response links.
 | --- | --- |
 | `/` | Sign-in when signed out. Signed in: the builder. Drop a `.docx`/`.txt` paper or paste text, check the answers in the scrolling review (tap an option to set it, Edit to fix text), set the form options, **Make form**, and get the edit and student links |
 | `/forms` | Read-only list of the forms made, with response counts, the two links, and each form's questions |
+| `/school` | School records: daily attendance by class, mid-day meal accounts, reports, classes, staff, profile and facilities. Marathi and English |
 | `/connectors` | The Claude connector URL and connected apps, and API tokens for scripts |
 
 The paper reader runs in the browser (`src/web/lib/mcq.ts`) and is a port of the
@@ -25,6 +26,35 @@ artifact (connector)┼─▶ API ──scripts.run (user's OAuth token)──�
 API token (scripts) ┘    │
                          └──▶ Postgres: forms(payload, script, edit/student/response links, counts)
 ```
+
+## School records
+
+Attendance is entered per class and section, never per student. Everything else is worked out from it:
+totals for classes 1–5, 6–8 and the school, and the mid-day meal (प्रधानमंत्री शक्ती निर्माण योजना) accounts.
+
+| Folder | What it holds |
+| --- | --- |
+| `src/documents/` | A report as data (`report.ts`) and its PDF and XLSX renderers. Knows nothing about schools |
+| `src/school/` | Dates, attendance totals, input parsing, storage and API routes |
+| `src/school/meals/` | `norms.ts` (dishes, menu plan, rates), `accounts.ts` (daily use, stock, cost, balance), `defaultNorms.ts` (the quantities a new school starts with) |
+| `src/school/reports/` | One definition per report, listed in `catalog.ts`. A new entry there gets its page, PDF and Excel versions |
+| `src/school/i18n.ts` | All wording, in English and Marathi |
+
+Rules worth knowing:
+
+- Present + absent must equal the class strength. The strength is stored with each entry, so later admissions don't change old days.
+- A class that wasn't marked is reported as missing. It is never counted as zero or as full attendance.
+- Plates served = children present. Use = plates × grams per child for the day's dish.
+- The menu has two week plans: weeks 1, 3 and 5 of the month follow the first, weeks 2, 4 and 6 the second. Weeks start on Sunday, and Sundays are holidays.
+- Stock is a list of dated entries. The closing balance carries into the next month unless a counted opening balance is entered.
+- Changed quantities and rates apply from a chosen month on. Earlier months keep theirs.
+- The academic year runs April to March.
+
+These rules came from a school's monthly workbook. `test/schoolRules.test.ts` holds them to figures that workbook
+produced (`test/fixtures/meal-workbook-figures.json`), so the spreadsheet itself isn't needed any more.
+
+There are no roles. Whoever adds a school can add other Google accounts to it, and everyone added can see and
+edit that school. Every change is listed under Activity with its old and new values.
 
 ## Answer suggestions (optional, not configured)
 
@@ -140,6 +170,16 @@ token; cookies are never accepted cross-origin.
 | `POST` | `/api/forms/stats` | Refresh response counts via `getFormStats` |
 | `DELETE` | `/api/forms/:id` | Remove the record (the Google Form stays) |
 | `GET` | `/api/executor/ping` | Runs `ping()` in the executor as you |
+| `GET/POST` | `/api/schools` | Schools shared with you; add one |
+| `GET/PUT` | `/api/schools/:id` | Profile, facilities, classes, staff and people with access |
+| `POST/PUT/DELETE` | `/api/schools/:id/{classes,staff,users}[/:id]` | Manage them. A class with attendance is closed, not deleted |
+| `GET/PUT` | `/api/schools/:id/attendance` | `?from=&to=` totals by day; `{ date, entries: [{ classId, present, absent }] }` |
+| `PUT/DELETE` | `/api/schools/:id/days/:date` | `{ dish }` cooked that day, `null` for a holiday; `DELETE` goes back to the plan |
+| `GET` | `/api/schools/:id/meals?month=` | Meal accounts for a month |
+| `PUT` | `/api/schools/:id/meals/norms` | `{ month, norms }` |
+| `POST/PUT/DELETE` | `/api/schools/:id/meals/stock[/:id]` | Stock entries |
+| `GET` | `/api/schools/:id/reports[/:name]` | `?period=&language=mr\|en&format=json\|pdf\|xlsx` |
+| `GET` | `/api/schools/:id/activity` | Changes, newest first |
 | `GET/POST/DELETE` | `/api/tokens[/:id]` | API tokens (browser session only) |
 
 `payload` is exactly `MCQ.buildPayload(model, settings)` from the artifact:

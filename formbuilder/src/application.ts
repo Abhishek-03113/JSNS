@@ -11,6 +11,8 @@ import { cookie, errorResponse, isDatabaseUnavailable, json, parseCookies, readJ
 import { PAGES, statusPage, wantsHtml } from "./web/errorPage.ts";
 import { handleMcp } from "./mcp.ts";
 import { registerOAuthRoutes, resourceMetadataUrl } from "./oauthServer.ts";
+import { registerSchoolRoutes } from "./school/routes.ts";
+import { SchoolStore } from "./school/store.ts";
 import { buildScript, questionCount, unansweredCount, validatePayload, type FormPayload } from "./mcq/script.ts";
 
 const SESSION_COOKIE = "fb_session";
@@ -25,6 +27,7 @@ interface Auth {
 export interface Ctx {
   cfg: Config;
   store: Store;
+  schools: SchoolStore;
   tokens: TokenService;
   script: AppsScriptClient;
   answers: AnswerProvider | null;
@@ -156,7 +159,9 @@ function buildRouter() {
   r.on("GET", "/login", (_req, _p, ctx) => (signedIn(ctx) ? redirect("/") : file("login.html")(_req)));
   r.on("GET", "/forms", (_req, _p, ctx) => (signedIn(ctx) ? file("forms.html")(_req) : redirect("/login?return_to=/forms")));
   r.on("GET", "/connectors", (_req, _p, ctx) => (signedIn(ctx) ? file("connectors.html")(_req) : redirect("/login?return_to=/connectors")));
-  for (const name of ["styles.css", "favicon.svg", "builder.js", "forms.js", "connectors.js"]) r.on("GET", "/assets/" + name, file(name));
+  // The section after /school/ is read by the page's own script.
+  for (const path of ["/school", "/school/:section"]) r.on("GET", path, (req, _p, ctx) => (signedIn(ctx) ? file("school.html")(req) : redirect("/login?return_to=" + encodeURIComponent(new URL(req.url).pathname))));
+  for (const name of ["styles.css", "favicon.svg", "builder.js", "forms.js", "connectors.js", "school.js"]) r.on("GET", "/assets/" + name, file(name));
   r.on("GET", "/healthz", async (_req, _p, ctx) => {
     await ctx.store.sql`SELECT 1`;
     return json({ ok: true, executorConfigured: !!ctx.cfg.executorScriptId });
@@ -373,6 +378,8 @@ function buildRouter() {
     return new Response(null, { status: 204 });
   });
 
+  registerSchoolRoutes(r, requireAuth);
+
   // OAuth authorization server + MCP endpoint for claude.ai connectors
   registerOAuthRoutes(r);
   r.on("POST", "/mcp", (req, _p, ctx) => {
@@ -413,6 +420,7 @@ const isProtocolPath = (path: string) => path === "/mcp" || path.startsWith("/.w
 export async function createApp(cfg: Config, deps: { store?: Store } = {}): Promise<App> {
   const store = deps.store ?? new Store(cfg.databaseUrl, { max: cfg.dbPoolMax });
   await store.migrate();
+  const schools = new SchoolStore(store.sql);
   const tokens = new TokenService(cfg, store, new Sealer(cfg.sessionSecret));
   const script = new AppsScriptClient(cfg);
   const answers = answerProviderFromEnv(cfg);
@@ -435,7 +443,7 @@ export async function createApp(cfg: Config, deps: { store?: Store } = {}): Prom
     // Cross-origin callers use bearer tokens; cookies are never allowed cross-origin.
     return {
       "access-control-allow-origin": origin,
-      "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+      "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
       "access-control-allow-headers": "authorization, content-type",
       "access-control-max-age": "600",
       vary: "Origin",
@@ -489,7 +497,7 @@ export async function createApp(cfg: Config, deps: { store?: Store } = {}): Prom
         return wantsHtml(req)
           ? PAGES.notFound()
           : withCors(json({ error: { code: "method_not_allowed", message: "Use " + m.allowed.join(", ") + "." } }, 405, { allow: m.allowed.join(", ") }));
-      return withCors(await m.handler(req, m.params, { cfg, store, tokens, script, answers, auth, sessionToken }));
+      return withCors(await m.handler(req, m.params, { cfg, store, schools, tokens, script, answers, auth, sessionToken }));
     } catch (e) {
       return wantsHtml(req) ? pageForError(e, req) : withCors(errorResponse(e));
     }

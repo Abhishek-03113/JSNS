@@ -1,0 +1,332 @@
+/** School tables. A SchoolRecords is bound to one school the user may open, so no query can reach another school's rows. */
+import type { SQL, TransactionSQL } from "bun";
+import type { User } from "../db.ts";
+import type { AttendanceRecord, SchoolClass } from "./attendance.ts";
+import { firstDateOf } from "./calendar.ts";
+import { schoolError, type ClassInput, type SchoolInput } from "./input.ts";
+import type { MessageKey } from "./i18n.ts";
+import type { StockEntry } from "./meals/accounts.ts";
+import type { MealNorms } from "./meals/norms.ts";
+import type { StaffMember } from "./profile.ts";
+
+export interface School extends SchoolInput {
+  id: string;
+}
+export interface SchoolListing {
+  id: string;
+  name: string;
+}
+export interface ClassRecord extends SchoolClass {
+  teacherId: string | null;
+}
+export interface StaffRecord extends StaffMember {
+  id: string;
+}
+export interface StockRecord extends StockEntry {
+  id: string;
+}
+export interface DayChange {
+  date: string;
+  /** null is a holiday. */
+  dish: string | null;
+}
+export interface NormsRecord {
+  fromMonth: string;
+  norms: MealNorms;
+}
+export type AuditSubject = MessageKey extends infer K ? (K extends `subject.${infer S}` ? S : never) : never;
+export interface AuditEntry {
+  id: number;
+  userEmail: string;
+  subject: AuditSubject;
+  before: unknown;
+  after: unknown;
+  createdAt: Date;
+}
+
+const AUDIT_PAGE = 50;
+const jsonOrNull = (value: unknown) => (value == null ? null : JSON.stringify(value));
+/** Postgres reports which constraint a duplicate or dangling row broke. */
+const brokeConstraint = (error: unknown, name: string) => error instanceof Error && (error as { constraint?: string }).constraint === name;
+
+export class SchoolStore {
+  constructor(private readonly sql: SQL) {}
+
+  async list(user: User): Promise<SchoolListing[]> {
+    return [...(await this.sql`
+      SELECT s.id, s.name FROM schools s JOIN school_users u ON u.school_id = s.id
+      WHERE u.email = lower(${user.email}) ORDER BY s.created_at`)] as SchoolListing[];
+  }
+
+  /** The person who adds a school is its first user. */
+  async create(user: User, input: SchoolInput): Promise<School> {
+    return this.sql.begin(async (tx) => {
+      const [row] = await tx`
+        INSERT INTO schools (name, profile, facilities)
+        VALUES (${input.name}, ${JSON.stringify(input.profile)}::jsonb, ${JSON.stringify(input.facilities)}::jsonb) RETURNING id`;
+      await tx`INSERT INTO school_users (school_id, email) VALUES (${row.id}, lower(${user.email}))`;
+      await new SchoolRecords(tx, row.id, user).log("school", null, input);
+      return { id: row.id, ...input };
+    });
+  }
+
+  /** For reading. */
+  async open(user: User, schoolId: string): Promise<SchoolRecords> {
+    const [row] = await this.sql`SELECT 1 FROM school_users WHERE school_id = ${schoolId} AND email = lower(${user.email})`;
+    if (!row) throw schoolError(404, "not_found");
+    return new SchoolRecords(this.sql, schoolId, user);
+  }
+
+  /** For writing: one transaction, with changes to the same school taking turns so that checks hold until commit. */
+  async change<T>(user: User, schoolId: string, work: (records: SchoolRecords) => Promise<T>): Promise<T> {
+    return this.sql.begin(async (tx) => {
+      const [row] = await tx`
+        SELECT 1 FROM schools s WHERE s.id = ${schoolId}
+          AND EXISTS (SELECT 1 FROM school_users u WHERE u.school_id = s.id AND u.email = lower(${user.email}))
+        FOR UPDATE`;
+      if (!row) throw schoolError(404, "not_found");
+      return work(new SchoolRecords(tx, schoolId, user));
+    });
+  }
+}
+
+export class SchoolRecords {
+  constructor(
+    private readonly sql: SQL | TransactionSQL,
+    private readonly schoolId: string,
+    private readonly user: User,
+  ) {}
+
+  async log(subject: AuditSubject, before: unknown, after: unknown) {
+    await this.sql`
+      INSERT INTO school_audit_log (school_id, user_id, user_email, subject, before, after)
+      VALUES (${this.schoolId}, ${this.user.id}, ${this.user.email}, ${subject}, ${jsonOrNull(before)}::jsonb, ${jsonOrNull(after)}::jsonb)`;
+  }
+
+  async auditLog(beforeId: number | null): Promise<AuditEntry[]> {
+    return [...(await this.sql`
+      SELECT id::int, user_email AS "userEmail", subject, before, after, created_at AS "createdAt" FROM school_audit_log
+      WHERE school_id = ${this.schoolId} AND (${beforeId}::bigint IS NULL OR id < ${beforeId}::bigint)
+      ORDER BY id DESC LIMIT ${AUDIT_PAGE}`)] as AuditEntry[];
+  }
+
+  // Profile and people
+
+  async school(): Promise<School> {
+    const [row] = await this.sql`SELECT id, name, profile, facilities FROM schools WHERE id = ${this.schoolId}`;
+    return row as School;
+  }
+
+  async updateSchool(input: SchoolInput) {
+    const { id: _, ...before } = await this.school();
+    await this.sql`
+      UPDATE schools SET name = ${input.name}, profile = ${JSON.stringify(input.profile)}::jsonb,
+        facilities = ${JSON.stringify(input.facilities)}::jsonb, updated_at = now() WHERE id = ${this.schoolId}`;
+    await this.log("school", before, input);
+  }
+
+  async users(): Promise<string[]> {
+    const rows = await this.sql`SELECT email FROM school_users WHERE school_id = ${this.schoolId} ORDER BY created_at, email`;
+    return rows.map((row: { email: string }) => row.email);
+  }
+
+  async addUser(email: string) {
+    const added = await this.sql`INSERT INTO school_users (school_id, email) VALUES (${this.schoolId}, ${email}) ON CONFLICT DO NOTHING RETURNING email`;
+    if (added.length) await this.log("user", null, { email });
+  }
+
+  async removeUser(email: string) {
+    const users = await this.users();
+    if (!users.includes(email)) throw schoolError(404, "not_found");
+    if (users.length === 1) throw schoolError(409, "last_user");
+    await this.sql`DELETE FROM school_users WHERE school_id = ${this.schoolId} AND email = ${email}`;
+    await this.log("user", { email }, null);
+  }
+
+  // Staff
+
+  async staff(): Promise<StaffRecord[]> {
+    return [...(await this.sql`
+      SELECT id, name, role, designation, responsibilities, subjects, phone FROM school_staff WHERE school_id = ${this.schoolId}
+      ORDER BY array_position(ARRAY['headmaster', 'teacher', 'other', 'cook'], role), created_at, id`)] as StaffRecord[];
+  }
+
+  async addStaff(member: StaffMember) {
+    await this.sql`
+      INSERT INTO school_staff (school_id, name, role, designation, responsibilities, subjects, phone)
+      VALUES (${this.schoolId}, ${member.name}, ${member.role}, ${member.designation}, ${member.responsibilities}, ${member.subjects}, ${member.phone})`;
+    await this.log("staff", null, member);
+  }
+
+  async updateStaff(id: string, member: StaffMember) {
+    const before = find(await this.staff(), id);
+    await this.sql`
+      UPDATE school_staff SET name = ${member.name}, role = ${member.role}, designation = ${member.designation},
+        responsibilities = ${member.responsibilities}, subjects = ${member.subjects}, phone = ${member.phone}, updated_at = now()
+      WHERE school_id = ${this.schoolId} AND id = ${id}`;
+    await this.log("staff", before, { id, ...member });
+  }
+
+  async removeStaff(id: string) {
+    const before = find(await this.staff(), id);
+    await this.sql`DELETE FROM school_staff WHERE school_id = ${this.schoolId} AND id = ${id}`;
+    await this.log("staff", before, null);
+  }
+
+  // Classes
+
+  async classes(): Promise<ClassRecord[]> {
+    return [...(await this.sql`
+      SELECT id, grade::int, section, enrolled, teacher_id AS "teacherId", closed_on::text AS "closedOn" FROM school_classes
+      WHERE school_id = ${this.schoolId} ORDER BY grade, lower(section), created_at`)] as ClassRecord[];
+  }
+
+  async addClass(input: ClassInput) {
+    await this.refuseDuplicateClass(
+      () => this.sql`
+        INSERT INTO school_classes (school_id, grade, section, enrolled, teacher_id)
+        VALUES (${this.schoolId}, ${input.grade}, ${input.section}, ${input.enrolled}, ${input.teacherId})`,
+    );
+    await this.log("class", null, input);
+  }
+
+  async updateClass(id: string, input: ClassInput) {
+    const before = find(await this.classes(), id);
+    await this.refuseDuplicateClass(
+      () => this.sql`
+        UPDATE school_classes SET grade = ${input.grade}, section = ${input.section}, enrolled = ${input.enrolled},
+          teacher_id = ${input.teacherId}, updated_at = now()
+        WHERE school_id = ${this.schoolId} AND id = ${id}`,
+    );
+    await this.log("class", before, { id, ...input });
+  }
+
+  /** A class with attendance is closed from `date`, keeping its records. One without any is deleted. */
+  async closeClass(id: string, date: string) {
+    const before = find(await this.classes(), id);
+    const [used] = await this.sql`SELECT max(date)::text AS last FROM class_attendance WHERE school_id = ${this.schoolId} AND class_id = ${id}`;
+    if (!used.last) await this.sql`DELETE FROM school_classes WHERE school_id = ${this.schoolId} AND id = ${id}`;
+    else await this.sql`UPDATE school_classes SET closed_on = ${date}::date, updated_at = now() WHERE school_id = ${this.schoolId} AND id = ${id}`;
+    await this.log("class", before, used.last ? { ...before, closedOn: date } : null);
+  }
+
+  private async refuseDuplicateClass(write: () => Promise<unknown>) {
+    try {
+      await write();
+    } catch (error) {
+      if (brokeConstraint(error, "school_classes_open_idx")) throw schoolError(409, "class_exists", "section");
+      if (brokeConstraint(error, "school_classes_school_id_teacher_id_fkey")) throw schoolError(422, "invalid", "teacherId");
+      throw error;
+    }
+  }
+
+  // Attendance
+
+  async attendance(from: string, to: string): Promise<AttendanceRecord[]> {
+    return [...(await this.sql`
+      SELECT class_id AS "classId", date::text, enrolled, present, absent FROM class_attendance
+      WHERE school_id = ${this.schoolId} AND date BETWEEN ${from}::date AND ${to}::date`)] as AttendanceRecord[];
+  }
+
+  async firstAttendanceDate(): Promise<string | null> {
+    const [row] = await this.sql`SELECT min(date)::text AS first FROM class_attendance WHERE school_id = ${this.schoolId}`;
+    return row.first;
+  }
+
+  async saveAttendance(record: AttendanceRecord) {
+    await this.sql`
+      INSERT INTO class_attendance (school_id, class_id, date, enrolled, present, absent, marked_by)
+      VALUES (${this.schoolId}, ${record.classId}, ${record.date}::date, ${record.enrolled}, ${record.present}, ${record.absent}, ${this.user.id})
+      ON CONFLICT (class_id, date) DO UPDATE SET enrolled = excluded.enrolled, present = excluded.present, absent = excluded.absent,
+        marked_by = excluded.marked_by, updated_at = now()`;
+  }
+
+  async clearAttendance(classId: string, date: string) {
+    await this.sql`DELETE FROM class_attendance WHERE school_id = ${this.schoolId} AND class_id = ${classId} AND date = ${date}::date`;
+  }
+
+  // Menu, holidays and meal stock
+
+  async dayChanges(from: string, to: string): Promise<DayChange[]> {
+    return [...(await this.sql`
+      SELECT date::text, dish FROM school_days WHERE school_id = ${this.schoolId} AND date BETWEEN ${from}::date AND ${to}::date`)] as DayChange[];
+  }
+
+  /** undefined goes back to the plan. */
+  async setDay(date: string, dish: string | null | undefined) {
+    const [before] = await this.dayChanges(date, date);
+    if (dish === undefined) await this.sql`DELETE FROM school_days WHERE school_id = ${this.schoolId} AND date = ${date}::date`;
+    else
+      await this.sql`
+        INSERT INTO school_days (school_id, date, dish) VALUES (${this.schoolId}, ${date}::date, ${dish})
+        ON CONFLICT (school_id, date) DO UPDATE SET dish = excluded.dish`;
+    await this.log("day", before, dish === undefined ? null : { date, dish });
+  }
+
+  /** Oldest first. */
+  async norms(): Promise<NormsRecord[]> {
+    return [...(await this.sql`
+      SELECT to_char(from_month, 'YYYY-MM') AS "fromMonth", norms FROM meal_norms WHERE school_id = ${this.schoolId} ORDER BY from_month`)] as NormsRecord[];
+  }
+
+  async setNorms(fromMonth: string, before: MealNorms, norms: MealNorms) {
+    await this.sql`
+      INSERT INTO meal_norms (school_id, from_month, norms) VALUES (${this.schoolId}, ${firstDateOf(fromMonth)}::date, ${JSON.stringify(norms)}::jsonb)
+      ON CONFLICT (school_id, from_month) DO UPDATE SET norms = excluded.norms`;
+    await this.log("norms", before, { fromMonth, ...norms });
+  }
+
+  async stockEntries(to: string): Promise<StockRecord[]> {
+    return [...(await this.sql`
+      SELECT id, class_group AS "classGroup", date::text, kind, quantities FROM meal_stock_entries
+      WHERE school_id = ${this.schoolId} AND date <= ${to}::date ORDER BY date, created_at`)] as StockRecord[];
+  }
+
+  async addStockEntry(entry: StockEntry) {
+    await this.refuseDuplicateEntry(
+      () => this.sql`
+        INSERT INTO meal_stock_entries (school_id, class_group, date, kind, quantities)
+        VALUES (${this.schoolId}, ${entry.classGroup}, ${entry.date}::date, ${entry.kind}, ${JSON.stringify(entry.quantities)}::jsonb)`,
+    );
+    await this.log("stock", null, entry);
+  }
+
+  async updateStockEntry(id: string, entry: StockEntry) {
+    const before = await this.stockEntry(id);
+    await this.refuseDuplicateEntry(
+      () => this.sql`
+        UPDATE meal_stock_entries SET class_group = ${entry.classGroup}, date = ${entry.date}::date, kind = ${entry.kind},
+          quantities = ${JSON.stringify(entry.quantities)}::jsonb, updated_at = now()
+        WHERE school_id = ${this.schoolId} AND id = ${id}`,
+    );
+    await this.log("stock", before, { id, ...entry });
+  }
+
+  async removeStockEntry(id: string) {
+    const before = await this.stockEntry(id);
+    await this.sql`DELETE FROM meal_stock_entries WHERE school_id = ${this.schoolId} AND id = ${id}`;
+    await this.log("stock", before, null);
+  }
+
+  private async stockEntry(id: string): Promise<StockRecord> {
+    const [row] = await this.sql`
+      SELECT id, class_group AS "classGroup", date::text, kind, quantities FROM meal_stock_entries WHERE school_id = ${this.schoolId} AND id = ${id}`;
+    if (!row) throw schoolError(404, "not_found");
+    return row as StockRecord;
+  }
+
+  private async refuseDuplicateEntry(write: () => Promise<unknown>) {
+    try {
+      await write();
+    } catch (error) {
+      if (brokeConstraint(error, "meal_stock_entries_monthly_idx")) throw schoolError(409, "stock_entry_exists", "kind");
+      throw error;
+    }
+  }
+}
+
+function find<T extends { id: string }>(rows: T[], id: string): T {
+  const row = rows.find((candidate) => candidate.id === id);
+  if (!row) throw schoolError(404, "not_found");
+  return row;
+}
