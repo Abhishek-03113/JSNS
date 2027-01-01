@@ -161,7 +161,7 @@ function buildRouter() {
   r.on("GET", "/connectors", (_req, _p, ctx) => (signedIn(ctx) ? file("connectors.html")(_req) : redirect("/login?return_to=/connectors")));
   // The section after /school/ is read by the page's own script.
   for (const path of ["/school", "/school/:section"]) r.on("GET", path, (req, _p, ctx) => (signedIn(ctx) ? file("school.html")(req) : redirect("/login?return_to=" + encodeURIComponent(new URL(req.url).pathname))));
-  for (const name of ["styles.css", "favicon.svg", "builder.js", "forms.js", "connectors.js", "school.js"]) r.on("GET", "/assets/" + name, file(name));
+  for (const name of ["styles.css", "favicon.svg", "login.js", "builder.js", "forms.js", "connectors.js", "school.js"]) r.on("GET", "/assets/" + name, file(name));
   r.on("GET", "/healthz", async (_req, _p, ctx) => {
     await ctx.store.sql`SELECT 1`;
     return json({ ok: true, executorConfigured: !!ctx.cfg.executorScriptId });

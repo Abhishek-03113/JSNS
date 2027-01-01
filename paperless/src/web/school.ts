@@ -1,13 +1,14 @@
 /* School: picks the school, the language and the section named in the address. */
 import { APP_NAME } from "../brand.ts";
-import { LANGUAGES, translator, type MessageKey } from "../school/i18n.ts";
+import { LANGUAGES, translator } from "../school/i18n.ts";
 import type { SchoolListing } from "../school/store.ts";
+import { showLanguage, storedLanguage, storeLanguage } from "./lib/language.ts";
 import { $, api, el, initShell } from "./lib/ui.ts";
 import { attendance } from "./school/attendance.ts";
 import { dashboard } from "./school/dashboard.ts";
 import { createForm } from "./school/form.ts";
 import { meals } from "./school/meals.ts";
-import { button, errorText, openPage, pageHead, panel, storedLanguage, storeLanguage, type Section } from "./school/page.ts";
+import { button, errorText, openPage, pageHead, panel, type Section } from "./school/page.ts";
 import { activity, classes, facilities, profile, staff } from "./school/people.ts";
 import { reports } from "./school/reports.ts";
 
@@ -34,10 +35,8 @@ async function draw() {
   const t = translator(language);
   const name = currentSection();
   const view = $("view");
-  document.documentElement.lang = language;
   document.title = `${t(`nav.${name}`)} · ${APP_NAME}`;
-  for (const node of document.querySelectorAll<HTMLElement>("[data-message]")) node.textContent = t(node.dataset.message as MessageKey);
-  for (const node of document.querySelectorAll<HTMLElement>("[data-language]")) node.setAttribute("aria-selected", String(node.dataset.language === language));
+  showLanguage(language, t);
   drawSections(name);
   const school = currentSchool();
   if (!school) return view.replaceChildren(...setupView());

@@ -2,6 +2,7 @@
 import { formatDate } from "../../school/calendar.ts";
 import { hasMessage, translator, type Language, type MessageKey, type Translate } from "../../school/i18n.ts";
 import type { ClassRecord, School, StaffRecord } from "../../school/store.ts";
+import { storedLanguage } from "../lib/language.ts";
 import { api, ApiError, el, toast } from "../lib/ui.ts";
 
 export interface SchoolPage {
@@ -21,10 +22,6 @@ export interface SchoolPage {
 }
 /** A section draws itself into an empty element. */
 export type Section = (page: SchoolPage, host: HTMLElement) => void | Promise<void>;
-
-const LANGUAGE_KEY = "school.language";
-export const storedLanguage = (): Language => (localStorage.getItem(LANGUAGE_KEY) === "en" ? "en" : "mr");
-export const storeLanguage = (language: Language) => localStorage.setItem(LANGUAGE_KEY, language);
 
 /** The server answers with a reason code; show it in the reader's language. */
 export function errorText(error: unknown, t: Translate = translator(storedLanguage())): string {

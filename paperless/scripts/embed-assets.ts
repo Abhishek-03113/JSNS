@@ -19,7 +19,7 @@ const FONTS_OUT = join(root, "src", "generated", "fonts.ts");
 
 /** Pages served as-is and the browser scripts bundled for them (one bundle per page). */
 const PAGES = ["login.html", "builder.html", "forms.html", "connectors.html", "school.html"];
-const SCRIPTS = ["builder.ts", "forms.ts", "connectors.ts", "school.ts"];
+const SCRIPTS = ["login.ts", "builder.ts", "forms.ts", "connectors.ts", "school.ts"];
 
 async function bundle(entry: string): Promise<string> {
   const out = await Bun.build({ entrypoints: [join(web, entry)], target: "browser", minify: true });
