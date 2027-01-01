@@ -10,6 +10,7 @@
  */
 import { readdirSync } from "node:fs";
 import { join, relative } from "node:path";
+import { APP_NAME } from "../src/brand.ts";
 
 const root = join(import.meta.dir, "..");
 const web = join(root, "src", "web");
@@ -35,9 +36,9 @@ export async function renderAssets(): Promise<string> {
     "favicon.svg": asset(await read(join(web, "favicon.svg")), "image/svg+xml"),
   };
   for (const script of SCRIPTS) assets[script.replace(/\.ts$/, ".js")] = asset(await bundle(script), "text/javascript; charset=utf-8");
-  // Pages point at /assets/<name>?v=<hash>, so assets can be cached forever and still update.
+  // Pages take the app's name from src/brand.ts and point at /assets/<name>?v=<hash>, so assets can be cached forever and still update.
   const versioned = (html: string) =>
-    html.replace(/\/assets\/([a-z0-9.-]+)(?=["'])/g, (m, name: string) => (assets[name] ? `/assets/${name}?v=${assets[name]!.hash}` : m));
+    html.replaceAll("{{APP_NAME}}", APP_NAME).replace(/\/assets\/([a-z0-9.-]+)(?=["'])/g, (m, name: string) => (assets[name] ? `/assets/${name}?v=${assets[name]!.hash}` : m));
   for (const page of PAGES) assets[page] = asset(versioned(await read(join(web, page))), "text/html; charset=utf-8");
   const migrationsDir = join(root, "migrations");
   const migrations = [];

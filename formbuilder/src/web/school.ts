@@ -1,4 +1,5 @@
 /* School: picks the school, the language and the section named in the address. */
+import { APP_NAME } from "../brand.ts";
 import { LANGUAGES, translator, type MessageKey } from "../school/i18n.ts";
 import type { SchoolListing } from "../school/store.ts";
 import { $, api, el, initShell } from "./lib/ui.ts";
@@ -34,7 +35,7 @@ async function draw() {
   const name = currentSection();
   const view = $("view");
   document.documentElement.lang = language;
-  document.title = `${t(`nav.${name}`)} · MCQ Form Builder`;
+  document.title = `${t(`nav.${name}`)} · ${APP_NAME}`;
   for (const node of document.querySelectorAll<HTMLElement>("[data-message]")) node.textContent = t(node.dataset.message as MessageKey);
   for (const node of document.querySelectorAll<HTMLElement>("[data-language]")) node.setAttribute("aria-selected", String(node.dataset.language === language));
   drawSections(name);

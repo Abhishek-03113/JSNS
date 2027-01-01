@@ -7,6 +7,7 @@
  */
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { APP_NAME } from "../src/brand.ts";
 import { loadConfig } from "../src/config.ts";
 import { Sealer } from "../src/crypto.ts";
 import { Store } from "../src/db.ts";
@@ -39,9 +40,9 @@ const files = [
 ];
 
 try {
-  const scriptId = values["script-id"] || (await api.createProject(token, "MCQ Form Builder executor")).scriptId;
+  const scriptId = values["script-id"] || (await api.createProject(token, `${APP_NAME} executor`)).scriptId;
   await api.updateContent(token, scriptId, files);
-  const { versionNumber } = await api.createVersion(token, scriptId, "MCQ Form Builder executor " + new Date().toISOString());
+  const { versionNumber } = await api.createVersion(token, scriptId, `${APP_NAME} executor ` + new Date().toISOString());
   let deploymentId = values["deployment-id"];
   if (deploymentId) await api.updateDeployment(token, scriptId, deploymentId, versionNumber, "API executable");
   else deploymentId = (await api.createDeployment(token, scriptId, versionNumber, "API executable")).deploymentId;

@@ -1,5 +1,5 @@
 /**
- * MCQ Form Builder - executor.
+ * Paperless - executor.
  *
  * Deployed once as an "API Executable" in the same Google Cloud project as the
  * web app's OAuth client. The web app calls these functions through the Apps

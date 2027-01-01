@@ -1,6 +1,9 @@
-# MCQ Form Builder
+# Paperless
 
-A Bun + TypeScript app behind Google sign-in that turns a teacher's question paper into a graded
+Paperwork for school teachers, behind Google sign-in. It keeps a school's records (attendance, mid-day
+meals, reports) and turns question papers into quizzes. Built with Bun and TypeScript.
+
+The quiz maker turns a teacher's question paper into a graded
 Google Forms quiz. It reads the paper, lets the teacher check the answers, then runs Apps Script
 **as the signed-in Google user**, so the form is created in their own Drive. Every form is kept in
 Postgres (Supabase works) with its edit, student and response links.
@@ -144,7 +147,7 @@ Tools: `get_account` (who is signed in, whether forms can be made), `create_goog
 work on `/mcp`; the Connectors page lists connected apps and can disconnect them.
 
 To connect: Claude → Settings → Connectors → Add custom connector, name it **MCQ Form Builder**
-(the artifact calls the connector by this name) and use the URL `<BASE_URL>/mcp`.
+(the app's former name, which the published artifact still calls the connector by) and use the URL `<BASE_URL>/mcp`.
 
 Why a Google OAuth client is still needed: claude.ai signs in to *this app*, and this app signs in to
 *Google*, because the Apps Script runs as the teacher. Google only issues tokens to an OAuth client
