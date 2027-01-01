@@ -219,7 +219,7 @@ Feel free to add more tools or enhance existing functionality!
 
 ---
 
-## Paperless (`formbuilder/`)
+## Paperless (`paperless/`)
 
 A separate Bun + TypeScript app for teachers: school records, mid-day meal accounts and reports, and
-question papers turned into graded Google Forms. See [`formbuilder/README.md`](formbuilder/README.md).
+question papers turned into graded Google Forms. See [`paperless/README.md`](paperless/README.md).

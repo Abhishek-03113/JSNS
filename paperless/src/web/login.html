@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{APP_NAME}}</title>
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@500&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="/"><img src="/assets/favicon.svg" width="22" height="22" alt="">{{APP_NAME}}</a>
+    <div class="tabs to-end" role="group" aria-label="भाषा / Language">
+      <button class="tab" type="button" data-language="mr" lang="mr" aria-pressed="false">मराठी</button>
+      <button class="tab" type="button" data-language="en" lang="en" aria-pressed="true">English</button>
+    </div>
+  </div>
+</header>
+<main class="page landing">
+  <section class="hero">
+    <div class="hero-copy">
+      <h1 class="hero-title" data-message="landing.title">Attendance, meal registers and quizzes in one place</h1>
+      <p class="hero-lede" data-message="landing.lede">Enter each class's attendance once. The mid-day meal registers and reports are worked out from it.</p>
+      <a class="btn btn-primary btn-lg" id="go" href="/auth/google">
+        <svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M17.6 9.2c0-.6-.1-1.2-.2-1.8H9v3.4h4.8a4.1 4.1 0 0 1-1.8 2.7v2.2h2.9c1.7-1.6 2.7-3.9 2.7-6.5Z"/><path fill="currentColor" opacity=".8" d="M9 18c2.4 0 4.5-.8 6-2.2l-2.9-2.2c-.8.5-1.8.9-3.1.9-2.4 0-4.4-1.6-5.1-3.8H.9v2.3A9 9 0 0 0 9 18Z"/><path fill="currentColor" opacity=".6" d="M3.9 10.7a5.4 5.4 0 0 1 0-3.4V5H.9a9 9 0 0 0 0 8l3-2.3Z"/><path fill="currentColor" opacity=".9" d="M9 3.6c1.3 0 2.5.5 3.5 1.4l2.6-2.6A9 9 0 0 0 .9 5l3 2.3C4.6 5.2 6.6 3.6 9 3.6Z"/></svg>
+        <span data-message="landing.signIn">Continue with Google</span>
+      </a>
+      <div class="status error" id="status" aria-live="polite" hidden></div>
+    </div>
+    <div class="hero-visual" aria-hidden="true">
+      <div class="sheet">
+        <div class="sheet-head"><span data-message="nav.attendance">Daily attendance</span><span class="num">04/12/2026</span></div>
+        <div class="sheet-row sheet-o"><span data-message="class.class">Class</span><span data-message="class.enrolled">Enrolled</span><span data-message="attendance.present">Present</span></div>
+        <div class="sheet-row"><span>1</span><span>28</span><span>24</span></div>
+        <div class="sheet-row"><span>2</span><span>24</span><span>23</span></div>
+        <div class="sheet-row"><span>3</span><span>22</span><span>21</span></div>
+        <div class="sheet-row"><span>4</span><span>26</span><span>24</span></div>
+        <div class="sheet-row"><span>5</span><span>22</span><span>21</span></div>
+        <div class="sheet-row sheet-sum"><span data-message="attendance.total">Total</span><span>122</span><span>113</span></div>
+      </div>
+      <div class="formcard">
+        <div class="formcard-title" data-message="nav.meals">Mid-day meal</div>
+        <div class="formcard-fact"><span data-message="meals.dish">Dish</span><b lang="mr">मसालेभात</b></div>
+        <div class="formcard-fact"><span data-message="meals.plates">Plates served</span><b>113</b></div>
+        <div class="formcard-fact"><span data-message="report.riceIssued">Rice cooked</span><b>11.300 kg</b></div>
+        <div class="formcard-fact"><span data-message="meals.cost">Cost (₹)</span><b>292.67</b></div>
+        <div class="formcard-foot"><span class="dot"></span><span data-message="landing.cardFoot">Form B, ready to print</span></div>
+      </div>
+    </div>
+  </section>
+  <section class="features">
+    <div class="feature"><h2 data-message="landing.attendanceTitle">Attendance by class</h2><p data-message="landing.attendanceText">Present and absent for each class and section. Classes 1–5, 6–8 and school totals add up by themselves, and unmarked classes stand out.</p></div>
+    <div class="feature"><h2 data-message="landing.mealsTitle">Mid-day meal accounts</h2><p data-message="landing.mealsText">Daily use, stock and cost come from attendance and the menu. Balances carry into the next month.</p></div>
+    <div class="feature"><h2 data-message="landing.reportsTitle">Reports to file</h2><p data-message="landing.reportsText">Form B, the daily registers and attendance summaries as PDF or Excel, in Marathi or English.</p></div>
+    <div class="feature"><h2 data-message="landing.quizTitle">Quizzes from question papers</h2><p data-message="landing.quizText">Add a paper, check the answers and get a graded Google Form in your own Drive.</p></div>
+  </section>
+</main>
+<script type="module" src="/assets/login.js"></script>
+</body>
+</html>

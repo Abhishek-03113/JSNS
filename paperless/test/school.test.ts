@@ -1,0 +1,272 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { SQL } from "bun";
+import { inflateRawSync } from "node:zlib";
+import { createApp, type App } from "../src/application.ts";
+import { loadConfig } from "../src/config.ts";
+import type { Report } from "../src/documents/report.ts";
+import { addDays, today } from "../src/school/calendar.ts";
+import { DEFAULT_NORMS } from "../src/school/meals/defaultNorms.ts";
+import { mockEnv, startMockGoogle, type MockGoogle } from "./mockGoogle.ts";
+
+const DB_URL = process.env.TEST_DATABASE_URL || "postgres://postgres:postgres@localhost:5432/paperless_test";
+const BASE = "http://app.test";
+const TUESDAY = "2026-12-01";
+const SUNDAY = "2026-12-06";
+
+let google: MockGoogle;
+let app: App;
+let teacher: string;
+let stranger: string;
+let school: string;
+let classId: Record<string, string> = {};
+
+async function signIn(email: string): Promise<string> {
+  const user = await app.store.upsertUser({ google_sub: "sub-" + email, email, name: email, picture: "" });
+  return "fb_session=" + (await app.store.createSession(user.id, 1)).token;
+}
+function call(method: string, path: string, body?: unknown, cookie = teacher) {
+  const headers: Record<string, string> = { cookie, origin: BASE, "content-type": "application/json" };
+  return app.fetch(new Request(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }));
+}
+async function ok<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await call(method, path, body);
+  if (res.status >= 300) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`);
+  return (res.status === 204 ? undefined : await res.json()) as T;
+}
+async function refusal(method: string, path: string, body?: unknown, cookie = teacher): Promise<[number, string]> {
+  const res = await call(method, path, body, cookie);
+  return [res.status, ((await res.json()) as { error: { code: string } }).error.code];
+}
+const mark = (date: string, entries: Record<string, [present: number, absent: number]>) => ({
+  date,
+  entries: Object.entries(entries).map(([name, [present, absent]]) => ({ classId: classId[name], present, absent })),
+});
+const attendanceOn = async (date: string) => (await ok("GET", `${school}/attendance?from=${date}&to=${date}`)).days[0];
+
+beforeAll(async () => {
+  google = startMockGoogle();
+  const reset = new SQL(DB_URL);
+  await reset.unsafe("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
+  await reset.close();
+  app = await createApp(
+    loadConfig({ BASE_URL: BASE, GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret", SESSION_SECRET: "x".repeat(40), APPS_SCRIPT_EXECUTOR_ID: "executor", DATABASE_URL: DB_URL, ...mockEnv(google) }),
+  );
+  teacher = await signIn("teacher@example.com");
+  stranger = await signIn("stranger@example.com");
+  const created = await ok("POST", "/api/schools", { name: "जि.प. प्राथमिक शाळा", profile: { cluster: "केंद्र १", block: "तालुका १" } });
+  school = `/api/schools/${created.school.id}`;
+  for (const [grade, section, enrolled] of [[1, "A", 30], [1, "B", 20], [5, "", 25], [6, "", 40]] as const) await ok("POST", school + "/classes", { grade, section, enrolled });
+  const { classes } = await ok("GET", school);
+  classId = Object.fromEntries(classes.map((c: { id: string; grade: number; section: string }) => [c.grade + c.section, c.id]));
+});
+afterAll(async () => {
+  await app.close();
+  google.stop();
+});
+
+describe("access", () => {
+  test("a school is invisible to everyone it isn't shared with", async () => {
+    expect(await (await call("GET", "/api/schools", undefined, stranger)).json()).toEqual({ schools: [] });
+    for (const path of ["", "/attendance?from=2026-12-01&to=2026-12-01", "/meals?month=2026-12", "/activity", "/reports/school-profile?format=pdf"]) {
+      expect(await refusal("GET", school + path, undefined, stranger)).toEqual([404, "not_found"]);
+    }
+    expect(await refusal("PUT", school + "/attendance", mark(TUESDAY, { "1A": [30, 0] }), stranger)).toEqual([404, "not_found"]);
+    expect(await refusal("POST", school + "/staff", { name: "X", role: "teacher" }, stranger)).toEqual([404, "not_found"]);
+  });
+
+  test("adding a colleague's Google account shares the school; the last person can't leave", async () => {
+    await ok("POST", school + "/users", { email: "Stranger@Example.com" });
+    expect((await call("GET", school, undefined, stranger)).status).toBe(200);
+    await ok("DELETE", school + "/users/stranger%40example.com");
+    expect((await call("GET", school, undefined, stranger)).status).toBe(404);
+    expect(await refusal("DELETE", school + "/users/teacher%40example.com")).toEqual([409, "last_user"]);
+  });
+
+  test("another school's class can't be marked or used", async () => {
+    const other = (await ok("POST", "/api/schools", { name: "Other" })).school.id;
+    expect(await refusal("PUT", `/api/schools/${other}/attendance`, mark(TUESDAY, { "1A": [30, 0] }))).toEqual([404, "not_found"]);
+  });
+
+  test("signed out requests are refused", async () => {
+    expect((await call("GET", "/api/schools", undefined, "")).status).toBe(401);
+  });
+});
+
+describe("school records", () => {
+  test("profile and facilities are saved, and bad values name their field", async () => {
+    const input = { name: "जि.प. प्राथमिक शाळा", profile: { cluster: "केंद्र १", block: "तालुका १", phone: "02426 123456" }, facilities: { classrooms: 7, library: false } };
+    await ok("PUT", school, input);
+    const saved = (await ok("GET", school)).school;
+    expect([saved.profile.phone, saved.facilities.classrooms, saved.facilities.library, saved.facilities.ramp]).toEqual(["02426 123456", 7, false, null]);
+    const res = await call("PUT", school, { ...input, facilities: { classrooms: -1 } });
+    expect([res.status, await res.json()]).toEqual([422, { error: { code: "negative", message: "It can't be less than zero", details: { field: "classrooms" } } }]);
+  });
+
+  test("the same class and section can't be added twice", async () => {
+    expect(await refusal("POST", school + "/classes", { grade: 1, section: "a", enrolled: 5 })).toEqual([409, "class_exists"]);
+  });
+
+  test("removing a class teacher leaves the class without one", async () => {
+    await ok("POST", school + "/staff", { name: "श्रीमती पाटील", role: "teacher" });
+    const teacherId = (await ok("GET", school)).staff[0].id;
+    await ok("PUT", `${school}/classes/${classId["5"]}`, { grade: 5, section: "", enrolled: 25, teacherId });
+    await ok("DELETE", `${school}/staff/${teacherId}`);
+    expect((await ok("GET", school)).classes.find((c: { id: string }) => c.id === classId["5"]).teacherId).toBeNull();
+  });
+});
+
+describe("daily attendance", () => {
+  test("counts must add up to the enrolled number, and a refused batch saves nothing", async () => {
+    expect(await refusal("PUT", school + "/attendance", mark(TUESDAY, { "1A": [28, 2], "1B": [20, 1] }))).toEqual([422, "total_mismatch"]);
+    expect(await refusal("PUT", school + "/attendance", mark(TUESDAY, { "1A": [31, -1] }))).toEqual([422, "negative"]);
+    expect((await attendanceOn(TUESDAY)).totals.school.markedClasses).toBe(0);
+  });
+
+  test("marking again corrects the entry instead of adding a second one", async () => {
+    await ok("PUT", school + "/attendance", mark(TUESDAY, { "1A": [28, 2], "1B": [20, 0], "5": [20, 5], "6": [30, 10] }));
+    await ok("PUT", school + "/attendance", mark(TUESDAY, { "1A": [25, 5] }));
+    const day = await attendanceOn(TUESDAY);
+    expect(day.totals["1-5"]).toMatchObject({ enrolled: 75, present: 65, absent: 10, markedClasses: 3 });
+    expect(day.totals.school).toMatchObject({ enrolled: 115, present: 95, absent: 20, markedClasses: 4, expectedClasses: 4 });
+  });
+
+  test("new admissions don't change old records, which can still be corrected", async () => {
+    await ok("PUT", `${school}/classes/${classId["1B"]}`, { grade: 1, section: "B", enrolled: 21 });
+    await ok("PUT", school + "/attendance", mark(TUESDAY, { "1B": [19, 1] }));
+    expect((await attendanceOn(TUESDAY)).totals["1-5"]).toMatchObject({ enrolled: 75, present: 64 });
+    await ok("PUT", `${school}/classes/${classId["1B"]}`, { grade: 1, section: "B", enrolled: 20 });
+  });
+
+  test("not for the future or a holiday, and a marked day can't become a holiday", async () => {
+    expect(await refusal("PUT", school + "/attendance", mark(addDays(today(), 1), { "1A": [30, 0] }))).toEqual([422, "future_date"]);
+    expect(await refusal("PUT", school + "/attendance", mark(SUNDAY, { "1A": [30, 0] }))).toEqual([409, "holiday"]);
+    expect(await refusal("PUT", `${school}/days/${TUESDAY}`, { dish: null })).toEqual([409, "has_attendance"]);
+    await ok("PUT", `${school}/days/2026-12-02`, { dish: null });
+    expect(await refusal("PUT", school + "/attendance", mark("2026-12-02", { "1A": [30, 0] }))).toEqual([409, "holiday"]);
+    await ok("DELETE", `${school}/days/2026-12-02`);
+    expect((await attendanceOn("2026-12-02")).isHoliday).toBe(false);
+  });
+
+  test("an entry can be cleared, and unmarked classes show as missing", async () => {
+    await ok("PUT", school + "/attendance", mark("2026-12-03", { "1A": [30, 0], "1B": [20, 0] }));
+    await ok("PUT", school + "/attendance", { date: "2026-12-03", entries: [{ classId: classId["1B"], present: null, absent: null }] });
+    expect((await attendanceOn("2026-12-03")).totals.school).toMatchObject({ markedClasses: 1, expectedClasses: 4, enrolled: 30, strength: 115 });
+  });
+});
+
+describe("mid-day meal", () => {
+  test("plates come from class attendance", async () => {
+    await ok("POST", school + "/meals/stock", { kind: "received", date: "2026-12-02", classGroup: "1-5", quantities: { rice: 50, matki: 5 } });
+    const { account, missingEntries } = await ok("GET", school + "/meals?month=2026-12");
+    const primary = account.groups["1-5"];
+    expect(primary.plates).toBe(64 + 30);
+    expect(primary.closing.rice).toBeCloseTo(50 - 9.4, 6);
+    expect(primary.closing.matki).toBeCloseTo(5 - 64 * 0.02, 6); // Tuesday's dish
+    expect(primary.cost).toBe(Math.round(94 * 2.59));
+    expect(missingEntries["1-5"]).toBeGreaterThan(0);
+  });
+
+  test("one opening balance a month, kept on the first", async () => {
+    const opening = { kind: "opening", date: "2026-12-15", classGroup: "6-8", quantities: { rice: 10 } };
+    await ok("POST", school + "/meals/stock", opening);
+    expect(await refusal("POST", school + "/meals/stock", opening)).toEqual([409, "stock_entry_exists"]);
+    const entry = (await ok("GET", school + "/meals?month=2026-12")).account.groups["6-8"].entries[0];
+    expect(entry.date).toBe("2026-12-01");
+    await ok("DELETE", `${school}/meals/stock/${entry.id}`);
+  });
+
+  test("new quantities apply from their month on, and a cooked dish can't be dropped", async () => {
+    await ok("PUT", school + "/meals/norms", { month: "2027-01", norms: { ...DEFAULT_NORMS, costPerPlate: { "1-5": 3, "6-8": 4 } } });
+    expect((await ok("GET", school + "/meals?month=2026-12")).account.norms.costPerPlate["1-5"]).toBe(2.59);
+    expect((await ok("GET", school + "/meals?month=2027-02")).account.norms.costPerPlate["1-5"]).toBe(3);
+    await ok("PUT", `${school}/days/2026-12-03`, { dish: "मटार पुलाव" });
+    const plan = Array<string>(6).fill("मसालेभात");
+    const fewer = { ...DEFAULT_NORMS, dishes: DEFAULT_NORMS.dishes.filter((dish) => dish.name === "मसालेभात"), weekPlans: [plan, plan] };
+    expect(await refusal("PUT", school + "/meals/norms", { month: "2026-12", norms: fewer })).toEqual([409, "dish_in_use"]);
+    expect(await refusal("PUT", `${school}/days/2026-12-03`, { dish: "Pizza" })).toEqual([422, "unknown_dish"]);
+    await ok("DELETE", `${school}/days/2026-12-03`);
+  });
+});
+
+describe("reports", () => {
+  const report = async (name: string, period: string, language = "en") => (await ok<{ reports: Report[] }>("GET", `${school}/reports/${name}?period=${period}&language=${language}`)).reports;
+  const totals = (r: Report) => r.sections.flatMap((section) => (section.kind === "table" ? section.rows.filter((row) => row.isTotal).map((row) => row.cells) : []));
+
+  test("daily, monthly and yearly totals agree with the records", async () => {
+    const school95 = [115, 94, 21, 81.74];
+    expect(totals((await report("daily-attendance", TUESDAY))[0]!).at(-1)).toEqual(["Whole school", "4 / 4", ...school95]);
+    const month = [145, 124, 21, 85.52]; // the 1st, and class 1A on the 3rd
+    expect(totals((await report("monthly-attendance", "2026-12"))[0]!)[0]!.slice(10, 14)).toEqual(month);
+    const year = totals((await report("yearly-attendance", "2026-27"))[0]!)[0]!;
+    expect([year[1], ...year.slice(11, 15)]).toEqual([2, ...month]);
+  });
+
+  test("a day nobody marked is blank, not zero", async () => {
+    const table = (await report("monthly-attendance", "2026-12"))[0]!.sections[0]!;
+    if (table.kind !== "table") throw new Error("expected a table");
+    expect(table.rows[1]!.cells).toEqual(["02/12/2026", "Wednesday", ...Array(12).fill(null), "Not marked"]);
+  });
+
+  test("Marathi PDFs embed the Devanagari font", async () => {
+    for (const [name, period] of [["form-b", "2026-12"], ["meal-register", "2026-12"], ["school-profile", ""]]) {
+      const res = await call("GET", `${school}/reports/${name}?period=${period}&format=pdf&language=mr`);
+      const pdf = Buffer.from(await res.arrayBuffer()).toString("latin1");
+      expect(res.headers.get("content-type")).toBe("application/pdf");
+      expect(pdf.startsWith("%PDF-")).toBe(true);
+      expect(pdf).toMatch(/\/FontFile2[\s\S]*NotoSansDevanagari/);
+      expect(pdf).not.toContain("Helvetica");
+    }
+  });
+
+  test("Excel holds the same numbers, as numbers", async () => {
+    const res = await call("GET", `${school}/reports/daily-attendance?period=${TUESDAY}&format=xlsx&language=mr`);
+    expect(res.headers.get("content-disposition")).toBe(`attachment; filename="daily-attendance-${TUESDAY}.xlsx"`);
+    const sheet = zipEntry(Buffer.from(await res.arrayBuffer()), "xl/worksheets/sheet1.xml");
+    expect(sheet).toContain("संपूर्ण शाळा");
+    expect(sheet).toContain("<v>81.74</v>");
+  });
+
+  test("unknown reports, periods and formats are refused", async () => {
+    expect(await refusal("GET", school + "/reports/constructor")).toEqual([404, "unknown_report"]);
+    expect(await refusal("GET", school + "/reports/form-b?period=2026-13")).toEqual([422, "month"]);
+    expect(await refusal("GET", school + "/reports/form-b?period=2026-12&format=doc")).toEqual([422, "invalid"]);
+  });
+});
+
+describe("closing a class and the activity log", () => {
+  test("a class with attendance is closed, one without is deleted", async () => {
+    await ok("POST", school + "/classes", { grade: 7, section: "", enrolled: 12 });
+    const seventh = (await ok("GET", school)).classes.find((c: { grade: number }) => c.grade === 7).id;
+    await ok("DELETE", `${school}/classes/${seventh}`);
+    await ok("DELETE", `${school}/classes/${classId["6"]}`);
+    const { classes } = await ok("GET", school);
+    expect(classes.find((c: { id: string }) => c.id === seventh)).toBeUndefined();
+    expect(classes.find((c: { id: string }) => c.id === classId["6"]).closedOn).toBe(today());
+    expect((await attendanceOn(TUESDAY)).totals["6-8"].present).toBe(30);
+  });
+
+  test("changes are logged with who made them and what they were before", async () => {
+    const { entries } = await ok("GET", school + "/activity");
+    expect(entries[0]).toMatchObject({ subject: "class", userEmail: "teacher@example.com", before: { closedOn: null }, after: { closedOn: today() } });
+    const corrections = [];
+    for (let before = ""; ; ) {
+      const page = (await ok("GET", `${school}/activity?before=${before}`)).entries;
+      if (!page.length) break;
+      corrections.push(...page.filter((entry: { subject: string; before: unknown; after: unknown }) => entry.subject === "attendance" && entry.before && entry.after));
+      before = String(page.at(-1).id);
+    }
+    expect(corrections.at(-1)).toMatchObject({ before: { present: 28 }, after: { present: 25 } });
+  });
+});
+
+/** One file from a zip archive made without data descriptors. */
+function zipEntry(archive: Buffer, name: string): string {
+  for (let at = 0; archive.readUInt32LE(at) === 0x04034b50; ) {
+    const size = archive.readUInt32LE(at + 18);
+    const nameLength = archive.readUInt16LE(at + 26);
+    const start = at + 30 + nameLength + archive.readUInt16LE(at + 28);
+    if (archive.toString("utf8", at + 30, at + 30 + nameLength) === name) return inflateRawSync(archive.subarray(start, start + size)).toString("utf8");
+    at = start + size;
+  }
+  throw new Error("not in the archive: " + name);
+}
