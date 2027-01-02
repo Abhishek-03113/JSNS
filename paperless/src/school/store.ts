@@ -1,4 +1,5 @@
 /** School tables. A SchoolRecords is bound to one school the user may open, so no query can reach another school's rows. */
+import { isDeepStrictEqual } from "node:util";
 import type { SQL, TransactionSQL } from "bun";
 import type { User } from "../db.ts";
 import type { AttendanceRecord, SchoolClass } from "./attendance.ts";
@@ -58,16 +59,18 @@ export class SchoolStore {
       WHERE u.email = lower(${user.email}) ORDER BY s.created_at`)] as SchoolListing[];
   }
 
-  /** The person who adds a school is its first user. */
-  async create(user: User, input: SchoolInput): Promise<School> {
-    return this.sql.begin(async (tx) => {
-      const [row] = await tx`
-        INSERT INTO schools (name, profile, facilities)
-        VALUES (${input.name}, ${JSON.stringify(input.profile)}::jsonb, ${JSON.stringify(input.facilities)}::jsonb) RETURNING id`;
-      await tx`INSERT INTO school_users (school_id, email) VALUES (${row.id}, lower(${user.email}))`;
-      await new SchoolRecords(tx, row.id, user).log("school", null, input);
-      return { id: row.id, ...input };
+  /** The person who adds a school is its first user. Sent again with the same id, it is the same school. */
+  async create(user: User, input: SchoolInput, id: string): Promise<School> {
+    const isNew = await this.sql.begin(async (tx) => {
+      const added = await tx`
+        INSERT INTO schools (id, name, profile, facilities)
+        VALUES (${id}, ${input.name}, ${JSON.stringify(input.profile)}::jsonb, ${JSON.stringify(input.facilities)}::jsonb) ON CONFLICT (id) DO NOTHING RETURNING id`;
+      if (!added.length) return false;
+      await tx`INSERT INTO school_users (school_id, email) VALUES (${id}, lower(${user.email}))`;
+      await new SchoolRecords(tx, id, user).log("school", null, input);
+      return true;
     });
+    return isNew ? { id, ...input } : (await this.open(user, id)).school();
   }
 
   /** For reading. */
@@ -90,6 +93,7 @@ export class SchoolStore {
   }
 }
 
+/** Adding something whose id is already there corrects it: the first answer was lost and the sender tried again. */
 export class SchoolRecords {
   constructor(
     private readonly sql: SQL | TransactionSQL,
@@ -151,15 +155,17 @@ export class SchoolRecords {
       ORDER BY array_position(ARRAY['headmaster', 'teacher', 'other', 'cook'], role), created_at, id`)] as StaffRecord[];
   }
 
-  async addStaff(member: StaffMember) {
+  async addStaff(member: StaffMember, id: string) {
+    if ((await this.staff()).some((known) => known.id === id)) return this.updateStaff(id, member);
     await this.sql`
-      INSERT INTO school_staff (school_id, name, role, designation, responsibilities, subjects, phone)
-      VALUES (${this.schoolId}, ${member.name}, ${member.role}, ${member.designation}, ${member.responsibilities}, ${member.subjects}, ${member.phone})`;
+      INSERT INTO school_staff (id, school_id, name, role, designation, responsibilities, subjects, phone)
+      VALUES (${id}, ${this.schoolId}, ${member.name}, ${member.role}, ${member.designation}, ${member.responsibilities}, ${member.subjects}, ${member.phone})`;
     await this.log("staff", null, member);
   }
 
   async updateStaff(id: string, member: StaffMember) {
     const before = find(await this.staff(), id);
+    if (isUnchanged(before, member)) return;
     await this.sql`
       UPDATE school_staff SET name = ${member.name}, role = ${member.role}, designation = ${member.designation},
         responsibilities = ${member.responsibilities}, subjects = ${member.subjects}, phone = ${member.phone}, updated_at = now()
@@ -181,17 +187,19 @@ export class SchoolRecords {
       WHERE school_id = ${this.schoolId} ORDER BY grade, lower(section), created_at`)] as ClassRecord[];
   }
 
-  async addClass(input: ClassInput) {
+  async addClass(input: ClassInput, id: string) {
+    if ((await this.classes()).some((known) => known.id === id)) return this.updateClass(id, input);
     await this.refuseDuplicateClass(
       () => this.sql`
-        INSERT INTO school_classes (school_id, grade, section, enrolled, teacher_id)
-        VALUES (${this.schoolId}, ${input.grade}, ${input.section}, ${input.enrolled}, ${input.teacherId})`,
+        INSERT INTO school_classes (id, school_id, grade, section, enrolled, teacher_id)
+        VALUES (${id}, ${this.schoolId}, ${input.grade}, ${input.section}, ${input.enrolled}, ${input.teacherId})`,
     );
     await this.log("class", null, input);
   }
 
   async updateClass(id: string, input: ClassInput) {
     const before = find(await this.classes(), id);
+    if (isUnchanged(before, input)) return;
     await this.refuseDuplicateClass(
       () => this.sql`
         UPDATE school_classes SET grade = ${input.grade}, section = ${input.section}, enrolled = ${input.enrolled},
@@ -284,17 +292,20 @@ export class SchoolRecords {
       WHERE school_id = ${this.schoolId} AND date <= ${to}::date ORDER BY date, created_at`)] as StockRecord[];
   }
 
-  async addStockEntry(entry: StockEntry) {
+  async addStockEntry(entry: StockEntry, id: string) {
+    const [known] = await this.sql`SELECT 1 FROM meal_stock_entries WHERE school_id = ${this.schoolId} AND id = ${id}`;
+    if (known) return this.updateStockEntry(id, entry);
     await this.refuseDuplicateEntry(
       () => this.sql`
-        INSERT INTO meal_stock_entries (school_id, class_group, date, kind, quantities)
-        VALUES (${this.schoolId}, ${entry.classGroup}, ${entry.date}::date, ${entry.kind}, ${JSON.stringify(entry.quantities)}::jsonb)`,
+        INSERT INTO meal_stock_entries (id, school_id, class_group, date, kind, quantities)
+        VALUES (${id}, ${this.schoolId}, ${entry.classGroup}, ${entry.date}::date, ${entry.kind}, ${JSON.stringify(entry.quantities)}::jsonb)`,
     );
     await this.log("stock", null, entry);
   }
 
   async updateStockEntry(id: string, entry: StockEntry) {
     const before = await this.stockEntry(id);
+    if (isUnchanged(before, entry)) return;
     await this.refuseDuplicateEntry(
       () => this.sql`
         UPDATE meal_stock_entries SET class_group = ${entry.classGroup}, date = ${entry.date}::date, kind = ${entry.kind},
@@ -326,6 +337,9 @@ export class SchoolRecords {
     }
   }
 }
+
+/** Nothing to write, and nothing for the activity log. */
+const isUnchanged = <T extends object>(before: T, next: T) => Object.entries(next).every(([key, value]) => isDeepStrictEqual(before[key as keyof T], value));
 
 function find<T extends { id: string }>(rows: T[], id: string): T {
   const row = rows.find((candidate) => candidate.id === id);

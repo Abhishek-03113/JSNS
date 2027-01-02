@@ -16,6 +16,9 @@ export interface Shown {
 }
 export const showing = (date: string): Shown => ({ date, month: monthOf(date), group: null, periods: { date, month: monthOf(date), year: academicYearOf(date), now: "" } });
 
+/** What to show instead. Periods not named stay. */
+export type ShownChange = Partial<Omit<Shown, "periods">> & { periods?: Partial<Shown["periods"]> };
+
 /** Which way new content comes in: another section rises, a later day or month comes from the right. */
 export type Entrance = "enter" | "enter-next" | "enter-back";
 
@@ -27,7 +30,8 @@ export interface SchoolPage {
   language: Language;
   t: Translate;
   shown: Shown;
-  get<T>(path: string): Promise<T>;
+  /** `signal` cancels this request alone. Leaving the page cancels them all. */
+  get<T>(path: string, signal?: AbortSignal): Promise<T>;
   send(method: "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<void>;
   /** Sends one change, then shows the section with fresh data and says what was done. Errors reach the caller. */
   save(method: "POST" | "PUT" | "DELETE", path: string, body?: unknown, done?: MessageKey): Promise<void>;
@@ -36,7 +40,9 @@ export interface SchoolPage {
   /** Shows the section again as things are now. */
   redraw(): void;
   /** Turns to another day, month, class group or report period. */
-  look(change: Partial<Shown>): void;
+  look(change: ShownChange): void;
+  /** The same for a link, which goes to its section by itself. */
+  willShow(change: ShownChange): void;
   /** Puts the open part of a section in the address bar. */
   showAddress(path: string): void;
   /** Address of an API resource of this school, for links. */
@@ -46,20 +52,26 @@ export interface SchoolPage {
 export type Section = (page: SchoolPage, host: HTMLElement) => void | Promise<void>;
 export type SchoolData = Pick<SchoolPage, "school" | "classes" | "staff" | "users">;
 
-/** A page over the given data. `draw` shows the section and `say` tells the user something was done. */
+/** A page over the given data. It keeps the day and month it was made for, so what is saved from it can only go there. `draw` shows the section and `say` tells the user something was done. */
 export function makePage(
   data: SchoolData,
   input: Pick<SchoolPage, "language" | "shown" | "get" | "send" | "showAddress" | "url"> & { draw: (entrance?: Entrance) => Promise<void>; say: (text: string) => void },
 ): SchoolPage {
-  const { draw, say, ...rest } = input;
+  const { draw, say, shown: current, ...rest } = input;
   const t = translator(input.language);
   const refresh = async (done: MessageKey) => {
     await draw();
     say(t(done));
   };
+  const willShow = ({ periods, ...change }: ShownChange) => {
+    Object.assign(current, change);
+    Object.assign(current.periods, periods);
+  };
   return {
     ...data,
     ...rest,
+    shown: structuredClone(current),
+    willShow,
     t,
     refresh,
     async save(method, path, body, done = "state.saved") {
@@ -68,9 +80,9 @@ export function makePage(
     },
     redraw: () => void draw(),
     look(change) {
-      const before = change.date ? input.shown.date : input.shown.month;
+      const before = change.date ? current.date : current.month;
       const after = change.date ?? change.month;
-      Object.assign(input.shown, change);
+      willShow(change);
       void draw(after === undefined || after === before ? undefined : after > before ? "enter-next" : "enter-back");
     },
   };

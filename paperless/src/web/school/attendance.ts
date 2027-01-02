@@ -2,7 +2,7 @@
 import { attendancePercent, classGroupOf, SCOPES, type AttendanceRecord, type Scope } from "../../school/attendance.ts";
 import type { AttendanceView } from "../../school/service.ts";
 import type { ClassRecord } from "../../school/store.ts";
-import { DraftStore } from "../lib/drafts.ts";
+import { FieldDrafts } from "../lib/drafts.ts";
 import { errorField, errorText } from "../lib/errors.ts";
 import { button, linkTo } from "../ui/button.ts";
 import { box, el, setFigure } from "../ui/dom.ts";
@@ -19,7 +19,7 @@ interface Typed {
   enrolled: number;
 }
 /** Numbers typed but not saved, by class. */
-const drafts = new DraftStore<Record<string, Typed>>("attendance");
+const drafts = new FieldDrafts<Typed>("attendance");
 const draftKey = (page: SchoolPage, date: string) => `${page.school.id}.${date}`;
 /** Days with numbers that were typed and never saved. */
 export const unsavedDays = (page: SchoolPage) => drafts.keysUnder(`${page.school.id}.`).sort();
@@ -56,6 +56,10 @@ class ClassEntry {
     this.onChange();
   }
 
+  /** What a draft would say for the saved entry. */
+  get untouched(): Typed {
+    return { present: String(this.saved?.present ?? ""), enrolled: this.saved?.enrolled ?? this.schoolClass.enrolled };
+  }
   get typed(): Typed {
     return { present: this.input.value, enrolled: this.enrolled };
   }
@@ -128,26 +132,19 @@ export function attendanceSheet(page: SchoolPage, { records }: AttendanceView, s
   const bar = saveBar({ label: t("action.save"), onSave: save, after: [rest, holiday] });
 
   async function save() {
-    const sent = entries.filter((entry) => entry.isChanged).map((entry) => ({ entry, present: entry.input.value }));
+    const sent = entries.filter((entry) => entry.isChanged).map((entry) => ({ entry, typed: entry.typed }));
     try {
       await page.send("PUT", "/attendance", { date, entries: sent.map(({ entry }) => ({ classId: entry.schoolClass.id, ...(entry.counts ?? { present: null, absent: null }) })) });
     } catch (error) {
       entries.find((entry) => entry.schoolClass.id === errorField(error))?.refuse(errorText(error));
       throw error;
     }
-    // Anything typed while it was being saved is still a draft.
-    const kept = drafts.get(key) ?? {};
-    for (const { entry, present } of sent) if (entry.input.value === present) delete kept[entry.schoolClass.id];
-    keep(kept);
+    drafts.settleFields(key, Object.fromEntries(sent.map(({ entry, typed }) => [entry.schoolClass.id, typed])), Object.fromEntries(sent.map(({ entry }) => [entry.schoolClass.id, entry.untouched])));
     endTip(page.school.id, "today");
     await page.refresh("state.saved");
   }
-  function keep(next: Record<string, Typed>) {
-    if (Object.keys(next).length) drafts.set(key, next);
-    else drafts.delete(key);
-  }
   function changed() {
-    keep(Object.fromEntries(entries.filter((entry) => entry.isChanged).map((entry) => [entry.schoolClass.id, entry.typed])));
+    drafts.keep(key, Object.fromEntries(entries.filter((entry) => entry.isChanged).map((entry) => [entry.schoolClass.id, entry.typed])));
     update();
   }
 

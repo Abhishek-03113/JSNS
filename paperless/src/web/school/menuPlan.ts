@@ -22,6 +22,7 @@ const READY = DEFAULT_NORMS.weekPlans;
 
 export class MenuPlan {
   private state: State;
+  private isSaving = false;
   private readonly dishes: Set<string>;
 
   constructor(
@@ -123,14 +124,24 @@ export class MenuPlan {
 
   /** Keeps the changes on this device until they are saved. */
   keep() {
-    if (this.isChanged) drafts.set(this.key, this.state);
-    else this.forget();
-  }
-  forget() {
-    drafts.delete(this.key);
+    // While a save is under way, going back to how it was is a change too.
+    if (this.isChanged || this.isSaving) drafts.set(this.key, this.state);
+    else drafts.delete(this.key);
   }
   reset() {
-    this.forget();
     this.state = this.saved();
+    this.keep();
+  }
+  /** Runs a save. Changes made meanwhile stay as a draft. */
+  async saveWith(send: () => Promise<void>) {
+    const sent = structuredClone(this.state);
+    this.keep();
+    this.isSaving = true;
+    try {
+      await send();
+      drafts.settle(this.key, sent);
+    } finally {
+      this.isSaving = false;
+    }
   }
 }

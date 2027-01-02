@@ -65,6 +65,8 @@ export function parseId(value: unknown): string {
   if (typeof value !== "string" || !UUID.test(value)) throw schoolError(404, "not_found");
   return value;
 }
+/** An id the sender made up for something new, so that sending it again after a lost answer doesn't add it twice. */
+export const parseNewId = (body: { id?: unknown }): string => (body.id === undefined ? crypto.randomUUID() : parseId(body.id));
 export const parseDate = (value: unknown, field = "date"): string => {
   if (!isDate(value)) throw invalid(field, "date");
   return value;
@@ -140,8 +142,8 @@ export function parseClass(body: Body): ClassInput {
   };
 }
 
-export function parseClasses(body: Body): ClassInput[] {
-  const classes = asList(body.classes, "classes", 60).map((entry) => parseClass(asBody(entry, "classes")));
+export function parseClasses(body: Body): { id: string; input: ClassInput }[] {
+  const classes = asList(body.classes, "classes", 60).map((entry) => asBody(entry, "classes")).map((entry) => ({ id: parseNewId(entry), input: parseClass(entry) }));
   if (!classes.length) throw invalid("classes", "required");
   return classes;
 }

@@ -16,6 +16,8 @@ import type { Section, SchoolPage } from "./page.ts";
 
 /** The dish being made or changed. */
 interface Draft {
+  /** Tells this one from another opened later. */
+  id: string;
   /** The name it has now. null is a new dish. */
   editing: string | null;
   name: string;
@@ -28,8 +30,8 @@ const draftKey = ({ school, shown }: SchoolPage) => `${school.id}.${shown.month}
 
 const itemsOf = (dish: Dish) => FOOD_ITEMS.filter((item) => CLASS_GROUP_KEYS.some((group) => dish.gramsPerChild[group][item] !== undefined));
 /** A new dish starts with rice and the seasonings every dish has. */
-const newDish = (): Draft => ({ editing: null, name: "", kheer: "", sprouts: "", items: ["rice", ...SEASONINGS] });
-const editDish = (dish: Dish): Draft => ({ editing: dish.name, name: dish.name, kheer: dish.kheer, sprouts: dish.sprouts, items: itemsOf(dish) });
+const newDish = (): Draft => ({ id: crypto.randomUUID(), editing: null, name: "", kheer: "", sprouts: "", items: ["rice", ...SEASONINGS] });
+const editDish = (dish: Dish): Draft => ({ id: crypto.randomUUID(), editing: dish.name, name: dish.name, kheer: dish.kheer, sprouts: dish.sprouts, items: itemsOf(dish) });
 
 export const dishes: Section = async (page, host) => {
   const { account } = await page.get<MealView>(`/meals?month=${page.shown.month}`);
@@ -87,7 +89,7 @@ function dishList(page: SchoolPage, norms: MealNorms, open: (draft: Draft) => vo
 function dishForm(page: SchoolPage, norms: MealNorms, draft: Draft, close: () => void): HTMLElement[] {
   const { t, language } = page;
   const before = norms.dishes.find((dish) => dish.name === draft.editing);
-  const clean = JSON.stringify(before ? editDish(before) : newDish());
+  const clean = JSON.stringify({ ...(before ? editDish(before) : newDish()), id: draft.id });
   const problem = el("span", "note");
   problem.setAttribute("role", "alert");
   const changed = () => {
@@ -127,15 +129,30 @@ function dishForm(page: SchoolPage, norms: MealNorms, draft: Draft, close: () =>
       if (!title) return refuse(t("error.required"), name);
       if (norms.dishes.some((other) => other !== before && other.name === title)) return refuse(t("error.duplicate"), name);
       if (!draft.items.length) return refuse(t("dishes.needItem"));
-      const gramsPerChild = byClassGroup((group): Quantities => Object.fromEntries(draft.items.map((item) => [item, rationOf(norms, group, item) ?? before?.gramsPerChild[group][item] ?? STANDARD_ALLOWANCE[group][item]!])));
-      const next = withDish(norms, before, { name: title, kheer: draft.kheer.trim(), sprouts: draft.sprouts.trim(), gramsPerChild });
+      const sent = structuredClone(draft);
+      const next = withDish(norms, before, { name: title, kheer: draft.kheer.trim(), sprouts: draft.sprouts.trim(), gramsPerChild: gramsOf(norms, before, draft.items) });
       await page.send("PUT", "/meals/norms", { month: page.shown.month, norms: next });
-      drafts.delete(draftKey(page));
+      const kept = drafts.settle(draftKey(page), sent);
+      // Changes made meanwhile are to the dish as it is now.
+      if (kept?.id === draft.id) drafts.set(draftKey(page), { ...kept, editing: title });
       await page.refresh("state.saved");
     },
   });
   bar.update({ isDirty: JSON.stringify(draft) !== clean });
   return [panel(t(before ? "dishes.edit" : "dishes.new"), names, items), bar.element];
+}
+
+/** An item the dish already has keeps its grams, also where only one class group gets it. An added one gets the usual grams. */
+function gramsOf(norms: MealNorms, before: Dish | undefined, items: FoodItem[]): Dish["gramsPerChild"] {
+  const had = before ? itemsOf(before) : [];
+  return byClassGroup((group): Quantities => {
+    const grams: Quantities = {};
+    for (const item of items) {
+      const amount = had.includes(item) ? before!.gramsPerChild[group][item] : (rationOf(norms, group, item) ?? STANDARD_ALLOWANCE[group][item]);
+      if (amount !== undefined) grams[item] = amount;
+    }
+    return grams;
+  });
 }
 
 /** Puts a new or edited dish in the norms; a new name follows through to the weekly menus. */

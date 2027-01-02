@@ -57,7 +57,8 @@ export function staffList(page: SchoolPage, host: HTMLElement) {
       values: existing ? { ...existing } : { role: "teacher" },
       submitLabel: t(existing ? "action.save" : "action.add"),
       onCancel,
-      onSubmit: (entered) => page.save(existing ? "PUT" : "POST", existing ? `/staff/${existing.id}` : "/staff", entered),
+      existing: existing ? undefined : staff,
+      onSubmit: (entered, id) => page.save(existing ? "PUT" : "POST", existing ? `/staff/${existing.id}` : "/staff", existing ? entered : { ...entered, id }),
     });
   const memberRow = (member: StaffRecord) => {
     const detail = [t(`staff.${member.role}`), member.designation, member.subjects, member.phone].filter(Boolean).join(", ");

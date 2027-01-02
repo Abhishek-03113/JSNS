@@ -9,7 +9,7 @@ import { classLabel, type SchoolPage } from "./page.ts";
 /** More than these are only counted. */
 const LISTED = 6;
 
-export async function pendingDays({ t, language, shown, classes, get }: SchoolPage): Promise<HTMLElement | null> {
+export async function pendingDays({ t, language, shown, classes, get, willShow }: SchoolPage): Promise<HTMLElement | null> {
   const { days, records } = await get<AttendanceView>(`/attendance?from=${firstDateOf(shown.month)}&to=${lastDateOf(shown.month)}`);
   const marked = new Set(records.map((record) => `${record.date} ${record.classId}`));
   const pending = days.filter(({ isDue, totals: { school } }) => isDue && school.markedClasses < school.expectedClasses);
@@ -19,7 +19,7 @@ export async function pendingDays({ t, language, shown, classes, get }: SchoolPa
     const which = totals.school.markedClasses ? `${t("class.class")} ${left.map(classLabel).join(", ")}` : t("meals.allClasses");
     const link = linkTo(`${dayLabel(language, date)} (${which})`, "/school");
     // Today opens at the day on show.
-    link.onclick = () => void (shown.date = date);
+    link.onclick = () => willShow({ date });
     return link;
   });
   const more = pending.length - links.length;

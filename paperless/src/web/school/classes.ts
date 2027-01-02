@@ -1,7 +1,7 @@
 /* Classes and sections: how many are enrolled and who teaches them. */
 import { MAX_GRADE } from "../../school/attendance.ts";
 import type { ClassRecord } from "../../school/store.ts";
-import { DraftStore } from "../lib/drafts.ts";
+import { FieldDrafts } from "../lib/drafts.ts";
 import { addForm } from "../ui/addForm.ts";
 import { button } from "../ui/button.ts";
 import { confirmDialog } from "../ui/dialog.ts";
@@ -18,7 +18,7 @@ interface Typed {
   enrolled: string;
   teacherId: string;
 }
-const drafts = new DraftStore<Record<string, Typed>>("classes");
+const drafts = new FieldDrafts<Typed>("classes");
 const savedAs = ({ section, enrolled, teacherId }: ClassRecord): Typed => ({ section, enrolled: String(enrolled), teacherId: teacherId ?? "" });
 const isSame = (a: Typed, b: Typed) => a.section.trim() === b.section && a.enrolled === b.enrolled && a.teacherId === b.teacherId;
 
@@ -30,12 +30,7 @@ export function classesTable(page: SchoolPage, host: HTMLElement) {
   const draft = drafts.get(school.id) ?? {};
   const edited = openClasses(page).map((schoolClass) => ({ schoolClass, typed: draft[schoolClass.id] ?? savedAs(schoolClass), mark: (_isWrong: boolean) => {} }));
   const changed = () => edited.filter(({ schoolClass, typed }) => !isSame(typed, savedAs(schoolClass)));
-  const update = () => {
-    const left = changed();
-    if (left.length) drafts.set(school.id, Object.fromEntries(left.map(({ schoolClass, typed }) => [schoolClass.id, typed])));
-    else drafts.delete(school.id);
-    bar.update({ isDirty: left.length > 0 });
-  };
+  const update = () => bar.update({ isDirty: changed().length > 0 });
 
   const bar = saveBar({
     label: t("action.save"),
@@ -47,13 +42,13 @@ export function classesTable(page: SchoolPage, host: HTMLElement) {
         bar.update({ isDirty: true, note: `${classLabel(wrong.schoolClass)}: ${t("error.whole_number")}` });
         return false;
       }
-      for (const { schoolClass, typed } of changed()) {
+      for (const { schoolClass, typed } of structuredClone(changed().map(({ schoolClass, typed }) => ({ schoolClass, typed })))) {
         const next = { section: typed.section.trim(), enrolled: Number(typed.enrolled), teacherId: typed.teacherId || null };
         await page.send("PUT", `/classes/${schoolClass.id}`, { grade: schoolClass.grade, ...next });
         // If a later class fails, the ones already saved aren't sent again.
-        Object.assign(schoolClass, next);
+        drafts.settleFields(school.id, { [schoolClass.id]: typed }, { [schoolClass.id]: savedAs(schoolClass) });
+        Object.assign(page.classes.find(({ id }) => id === schoolClass.id)!, next);
       }
-      update();
       await page.refresh("state.saved");
     },
   });
@@ -64,6 +59,7 @@ export function classesTable(page: SchoolPage, host: HTMLElement) {
     const name = classLabel(schoolClass);
     const set = (key: keyof Typed) => (value: string) => {
       row.typed[key] = value;
+      drafts.keep(school.id, Object.fromEntries(changed().map(({ schoolClass, typed }) => [schoolClass.id, typed])));
       update();
     };
     const section = textInput(row.typed.section, set("section"), { describe: `${name}, ${t("class.section")}`, isReady: true, key: `section ${schoolClass.id}` });
@@ -89,6 +85,7 @@ export function classesTable(page: SchoolPage, host: HTMLElement) {
     addForm(t("settings.addClass"), (onCancel) =>
       createForm({
         draftKey: `${school.id}.newClass`,
+        existing: page.classes,
         fields: [
           { name: "grade", label: t("class.class"), kind: "select", options: Array.from({ length: MAX_GRADE }, (_, i) => ({ value: String(i + 1), label: String(i + 1) })) },
           { name: "section", label: t("class.section"), kind: "text", hint: t("class.sectionHint") },
@@ -97,7 +94,7 @@ export function classesTable(page: SchoolPage, host: HTMLElement) {
         ],
         submitLabel: t("action.add"),
         onCancel,
-        onSubmit: (entered) => page.save("POST", "/classes", { ...entered, grade: Number(entered.grade) }),
+        onSubmit: (entered, id) => page.save("POST", "/classes", { ...entered, id, grade: Number(entered.grade) }),
       }),
     ),
   );

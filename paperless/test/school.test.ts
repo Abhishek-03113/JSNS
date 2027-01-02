@@ -115,6 +115,29 @@ describe("school records", () => {
     expect((await ok("GET", fresh)).classes.map((c: { enrolled: number }) => c.enrolled)).toEqual([28, 31]);
   });
 
+  test("sending something new again, after its answer was lost, doesn't add it twice", async () => {
+    const schoolId = crypto.randomUUID();
+    for (let i = 0; i < 2; i++) expect((await ok("POST", "/api/schools", { id: schoolId, name: "Retried" })).school.id).toBe(schoolId);
+    const path = `/api/schools/${schoolId}`;
+    const [classId, staffId, entryId] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+    const delivery = (rice: number) => ({ id: entryId, kind: "received", classGroup: "1-5", date: TUESDAY, quantities: { rice, moongDal: 2 } });
+    for (let i = 0; i < 2; i++) {
+      await ok("POST", path + "/classes/batch", { classes: [{ id: classId, grade: 1, section: "", enrolled: 10 }] });
+      await ok("POST", path + "/staff", { id: staffId, name: "Cook", role: "cook" });
+      await ok("POST", path + "/meals/stock", delivery(50));
+    }
+    const logged = (await ok("GET", path + "/activity")).entries.length;
+    expect(logged).toBe(4);
+    // Corrected before the second try.
+    await ok("POST", path + "/meals/stock", delivery(60));
+    const { classes, staff } = await ok("GET", path);
+    expect([classes.length, staff.length]).toEqual([1, 1]);
+    const { entries } = (await ok("GET", `${path}/meals?month=${TUESDAY.slice(0, 7)}`)).account.groups["1-5"];
+    expect(entries.map((entry: { quantities: unknown }) => entry.quantities)).toEqual([{ rice: 60, moongDal: 2 }]);
+    // Nobody else can use the id to reach the school.
+    expect(await refusal("POST", "/api/schools", { id: schoolId, name: "Retried" }, stranger)).toEqual([404, "not_found"]);
+  });
+
   test("removing a class teacher leaves the class without one", async () => {
     await ok("POST", school + "/staff", { name: "श्रीमती पाटील", role: "teacher" });
     const teacherId = (await ok("GET", school)).staff[0].id;

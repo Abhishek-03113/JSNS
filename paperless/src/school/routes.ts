@@ -7,7 +7,7 @@ import { renderReportsPdf } from "../documents/reportPdf.ts";
 import { renderReportsXlsx } from "../documents/reportXlsx.ts";
 import { json, readJson, type Router } from "../http.ts";
 import { addDays, today } from "./calendar.ts";
-import { parseAcademicYear, parseAttendance, parseClass, parseClasses, parseDate, parseDishChange, parseEmail, parseId, parseLanguage, parseMonth, parseNorms, parseSchool, parseStaffMember, parseStockEntry, schoolError } from "./input.ts";
+import { parseAcademicYear, parseAttendance, parseClass, parseClasses, parseDate, parseDishChange, parseEmail, parseId, parseLanguage, parseMonth, parseNewId, parseNorms, parseSchool, parseStaffMember, parseStockEntry, schoolError } from "./input.ts";
 import { REPORTS } from "./reports/catalog.ts";
 import { reportContext, type ReportListing, type ReportPeriod } from "./reports/definition.ts";
 import { changeDay, changeNorms, loadAttendance, loadMeals, markAttendance } from "./service.ts";
@@ -54,7 +54,8 @@ export function registerSchoolRoutes(router: Router<Ctx>, requireUser: (ctx: Ctx
   router.on("GET", "/api/schools", async (_req, _params, ctx) => json({ schools: await ctx.schools.list(requireUser(ctx)) }));
   router.on("POST", "/api/schools", async (req, _params, ctx) => {
     const user = requireUser(ctx);
-    return json({ school: await ctx.schools.create(user, parseSchool(await readJson(req))) }, 201);
+    const body = await readJson(req);
+    return json({ school: await ctx.schools.create(user, parseSchool(body), parseNewId(body)) }, 201);
   });
 
   read("", async ({ records }) => ({ school: await records.school(), classes: await records.classes(), staff: await records.staff(), users: await records.users() }));
@@ -62,15 +63,15 @@ export function registerSchoolRoutes(router: Router<Ctx>, requireUser: (ctx: Ctx
   write("POST", "/users", ({ records, body }) => records.addUser(parseEmail(body)));
   write("DELETE", "/users/:email", ({ records, params }) => records.removeUser(parseEmail({ email: params.email })));
 
-  write("POST", "/classes", ({ records, body }) => records.addClass(parseClass(body)));
+  write("POST", "/classes", ({ records, body }) => records.addClass(parseClass(body), parseNewId(body)));
   // All or none, for setting up a school.
   write("POST", "/classes/batch", async ({ records, body }) => {
-    for (const schoolClass of parseClasses(body)) await records.addClass(schoolClass);
+    for (const { id, input } of parseClasses(body)) await records.addClass(input, id);
   });
   write("PUT", "/classes/:id", ({ records, body, params }) => records.updateClass(parseId(params.id), parseClass(body)));
   write("DELETE", "/classes/:id", ({ records, params }) => records.closeClass(parseId(params.id), today()));
 
-  write("POST", "/staff", ({ records, body }) => records.addStaff(parseStaffMember(body)));
+  write("POST", "/staff", ({ records, body }) => records.addStaff(parseStaffMember(body), parseNewId(body)));
   write("PUT", "/staff/:id", ({ records, body, params }) => records.updateStaff(parseId(params.id), parseStaffMember(body)));
   write("DELETE", "/staff/:id", ({ records, params }) => records.removeStaff(parseId(params.id)));
 
@@ -90,7 +91,7 @@ export function registerSchoolRoutes(router: Router<Ctx>, requireUser: (ctx: Ctx
 
   read("/meals", ({ records, query }) => loadMeals(records, parseMonth(query.get("month"))));
   write("PUT", "/meals/norms", ({ records, body }) => changeNorms(records, parseMonth(body.month), parseNorms(body.norms), body.isOnlyThisMonth === true));
-  write("POST", "/meals/stock", ({ records, body }) => records.addStockEntry(parseStockEntry(body)));
+  write("POST", "/meals/stock", ({ records, body }) => records.addStockEntry(parseStockEntry(body), parseNewId(body)));
   write("PUT", "/meals/stock/:id", ({ records, body, params }) => records.updateStockEntry(parseId(params.id), parseStockEntry(body)));
   write("DELETE", "/meals/stock/:id", ({ records, params }) => records.removeStockEntry(parseId(params.id)));
 

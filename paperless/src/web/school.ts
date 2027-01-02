@@ -7,7 +7,7 @@ import { api, isAborted } from "./lib/api.ts";
 import { SchoolClient } from "./lib/client.ts";
 import { errorText } from "./lib/errors.ts";
 import { storedLanguage, words } from "./lib/language.ts";
-import { markNav, startLanguage, startShell } from "./lib/shell.ts";
+import { markNav, startLanguage, startShell, type Me } from "./lib/shell.ts";
 import { amounts } from "./school/amounts.ts";
 import { dishes } from "./school/dishes.ts";
 import { menu, menus } from "./school/menu.ts";
@@ -54,8 +54,15 @@ const view = $("view");
 const shown = restoreShown();
 const clients = new Map<string, SchoolClient>();
 let schools: SchoolListing[] | null = null;
-/** Set while a school is being added, until its last step has been read. */
-let setup: { id: string; step: SetupStep } | null = null;
+let signedIn: Promise<Me> | null = null;
+const SETUP_KEY = "school.setup";
+/** Set while a school is being added, until its last step has been read. Kept through a refresh. */
+let setup = JSON.parse(localStorage.getItem(SETUP_KEY) ?? "null") as { id: string; step: SetupStep } | null;
+function setSetup(next: typeof setup) {
+  setup = next;
+  if (next) localStorage.setItem(SETUP_KEY, JSON.stringify(next));
+  else localStorage.removeItem(SETUP_KEY);
+}
 /** Cancels the drawing under way, so a slow answer can never replace a newer page. */
 let drawing = new AbortController();
 
@@ -89,7 +96,7 @@ async function draw(entrance?: Entrance) {
       const page = makePage(await client.get<SchoolData>("", signal), {
         language: storedLanguage(),
         shown,
-        get: (path) => client.get(path, signal),
+        get: (path, own) => client.get(path, own ? AbortSignal.any([signal, own]) : signal),
         send: (method, path, body) => client.send(method, path, body),
         showAddress: (path) => history.replaceState(history.state, "", path),
         url: client.url,
@@ -98,8 +105,10 @@ async function draw(entrance?: Entrance) {
       });
       const isSettingUp = place === PLACES.today && (setup?.id === school.id || !page.classes.length);
       if (isSettingUp) {
-        setupStep(page, next, setup?.id === school.id ? setup.step : "classes", async (step) => {
-          setup = step ? { id: school.id, step } : null;
+        const step = setup?.id === school.id ? setup.step : "classes";
+        // The classes are there already when they were saved but the answer was lost.
+        setupStep(page, next, step === "classes" && page.classes.length ? "stock" : step, async (step) => {
+          setSetup(step && { id: school.id, step });
           window.scrollTo(0, 0);
           await draw("enter");
         });
@@ -133,15 +142,17 @@ function drawSchoolPicker(current: SchoolListing | undefined) {
 
 async function loadSchools() {
   try {
-    ({ schools } = await api<{ schools: SchoolListing[] }>("GET", "/api/schools"));
+    // Pages open with the drafts of whoever is signed in, so that has to be known first.
+    [{ schools }] = await Promise.all([api<{ schools: SchoolListing[] }>("GET", "/api/schools"), (signedIn ??= startShell())]);
   } catch (error) {
+    if (!schools) signedIn = null;
     return view.replaceChildren(failure(error, () => void loadSchools()));
   }
   await draw("enter");
 }
 async function openNewSchool(id: string) {
   localStorage.setItem(SCHOOL_KEY, id);
-  setup = { id, step: "classes" };
+  setSetup({ id, step: "classes" });
   await loadSchools();
 }
 
@@ -186,5 +197,4 @@ window.addEventListener("focus", () => {
 });
 
 startLanguage(() => void draw());
-startShell().catch((error) => toast(errorText(error)));
 void loadSchools();

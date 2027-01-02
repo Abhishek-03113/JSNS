@@ -1,4 +1,4 @@
-/* The month's stock: a form to add what came or went, the entries made, and the register they add up to. */
+/* The month's stock: a form, opened when needed, to add what came or went, the entries made, and the register they add up to. */
 import { CLASS_GROUP_KEYS, type ClassGroupKey } from "../../school/attendance.ts";
 import { firstDateOf, formatDate, lastDateOf, today } from "../../school/calendar.ts";
 import type { MessageKey } from "../../school/i18n.ts";
@@ -12,7 +12,7 @@ import { datePicker } from "../ui/datePicker.ts";
 import { confirmDialog } from "../ui/dialog.ts";
 import { box, el, nest, row, show } from "../ui/dom.ts";
 import { field, numberInput, selectInput } from "../ui/field.ts";
-import { panel, sectionTitle, tabs } from "../ui/layout.ts";
+import { sectionTitle, tabs } from "../ui/layout.ts";
 import { run } from "../ui/save.ts";
 import { table } from "../ui/table.ts";
 import { mealsHead } from "./mealsHead.ts";
@@ -26,7 +26,9 @@ export const stockKindLabel = (kind: StockEntryKind): MessageKey => `stock.${kin
 
 /** What the form holds: a saved entry being corrected, or a new one. */
 interface Entry {
-  savedId: string | null;
+  /** Chosen here for a new one, so that trying again after a lost answer doesn't add it twice. */
+  id: string;
+  isNew: boolean;
   kind: StockEntryKind;
   date: string;
   /** As typed. */
@@ -36,7 +38,7 @@ const drafts = new DraftStore<Entry>("stockEntry");
 
 const asTyped = (quantities: Quantities): Entry["quantities"] => Object.fromEntries(FOOD_ITEMS.filter((item) => quantities[item]).map((item) => [item, String(quantities[item])]));
 const quantityOf = (entry: Entry, item: FoodItem) => Number(entry.quantities[item] || 0);
-const load = ({ id, kind, date, quantities }: StockRecord): Entry => ({ savedId: id, kind, date, quantities: asTyped(quantities) });
+const load = ({ id, kind, date, quantities }: StockRecord): Entry => ({ id, isNew: false, kind, date, quantities: asTyped(quantities) });
 
 export const stock: Section = async (page, host) => {
   const { t, shown } = page;
@@ -45,8 +47,10 @@ export const stock: Section = async (page, host) => {
   const offered = inUse.length ? inUse : CLASS_GROUP_KEYS;
   const group = shown.group && offered.includes(shown.group) ? shown.group : offered[0]!;
   const groups = tabs(t("attendance.group"), offered.map((key) => ({ key, label: t(`attendance.${key}`) })), group, (key) => page.look({ group: key as ClassGroupKey }));
+  groups.classList.add("class-tabs");
+  const hasTabs = offered.length > 1;
   const body = box("workspace");
-  nest(host, mealsHead(page, "stock"), offered.length > 1 && groups, body);
+  nest(host, mealsHead(page, "stock"), hasTabs ? groups : sectionTitle(t(`attendance.${group}`)), body);
   new StockPage(page, account, group, body).draw();
 };
 
@@ -60,6 +64,8 @@ class StockPage {
   /** Something is known about the stock: an entry, or a balance from the month before. */
   private readonly isStarted: boolean;
   private entry: Entry;
+  /** The form is showing. It starts that way only when something in it isn't saved. */
+  private isOpen: boolean;
 
   constructor(
     private readonly page: SchoolPage,
@@ -75,8 +81,10 @@ class StockPage {
     this.isStarted = this.entries.length > 0 || Object.values(this.figures.opening).some(Boolean);
     const draft = drafts.get(this.draftKey);
     // A draft of an entry that has been removed has nothing left to change.
-    this.entry = draft && (!draft.savedId || this.entries.some(({ id }) => id === draft.savedId)) ? draft : this.fresh();
+    this.isOpen = draft !== null && (draft.isNew || this.isSaved(draft));
+    this.entry = this.isOpen ? draft! : this.fresh();
   }
+  private isSaved = (entry: Entry) => this.entries.some(({ id }) => id === entry.id);
 
   /** The first thing a school fills is its previous balance. After that it is mostly deliveries. */
   private fresh = (): Entry => this.start(this.isStarted ? "received" : "opening");
@@ -85,16 +93,17 @@ class StockPage {
     const saved = isDated(kind) ? undefined : this.entries.find((entry) => entry.kind === kind);
     if (saved) return load(saved);
     const date = today() < this.firstDate ? this.firstDate : today() > this.lastDate ? this.lastDate : today();
-    return { savedId: null, kind, date, quantities: kind === "opening" ? asTyped(this.figures.opening) : {} };
+    return { id: crypto.randomUUID(), isNew: true, kind, date, quantities: kind === "opening" ? asTyped(this.figures.opening) : {} };
   }
   /** Changes what the entry is. What was typed moves along, for when the wrong one was chosen first. */
   private changeKind(kind: StockEntryKind) {
-    const { savedId, kind: before, quantities } = this.entry;
+    const { id, kind: before, quantities } = this.entry;
+    const isSaved = this.isSaved(this.entry);
     // A delivery saved as a loss by mistake is corrected, not added again.
-    if (savedId && isDated(before) && isDated(kind)) return this.edit({ ...this.entry, kind });
+    if (isSaved && isDated(before) && isDated(kind)) return this.edit({ ...this.entry, kind });
     const next = this.start(kind);
-    const typed = savedId || before === "opening" ? {} : Object.fromEntries(Object.entries(quantities).filter(([, kilograms]) => kilograms));
-    this.edit({ ...next, quantities: { ...next.quantities, ...typed } });
+    const typed = isSaved || before === "opening" ? {} : Object.fromEntries(Object.entries(quantities).filter(([, kilograms]) => kilograms));
+    this.edit({ ...next, id: next.isNew && !isSaved ? id : next.id, quantities: { ...next.quantities, ...typed } });
   }
   private edit(entry: Entry) {
     drafts.delete(this.draftKey);
@@ -104,25 +113,35 @@ class StockPage {
 
   private save = async () => {
     const { page, entry, group } = this;
+    const sent = structuredClone(entry);
+    drafts.set(this.draftKey, entry);
     const quantities = Object.fromEntries(FOOD_ITEMS.filter((item) => quantityOf(entry, item) > 0).map((item) => [item, quantityOf(entry, item)]));
-    const path = entry.savedId ? `/meals/stock/${entry.savedId}` : "/meals/stock";
-    await page.send(entry.savedId ? "PUT" : "POST", path, { kind: entry.kind, classGroup: group, date: isDated(entry.kind) ? entry.date : this.firstDate, quantities });
-    drafts.delete(this.draftKey);
+    const isSaved = this.isSaved(entry);
+    await page.send(isSaved ? "PUT" : "POST", isSaved ? `/meals/stock/${entry.id}` : "/meals/stock", { id: entry.id, kind: entry.kind, classGroup: group, date: isDated(entry.kind) ? entry.date : this.firstDate, quantities });
+    // What was typed meanwhile becomes a correction of the entry just saved.
+    drafts.settle(this.draftKey, sent);
     await page.refresh("state.saved");
   };
 
   draw() {
     const { page } = this;
     const register = stockRegister(page, this.figures, this.isStarted);
-    const form = this.form(() => register.update({ savedId: this.entry.savedId, kind: this.entry.kind, quantityOf: (item) => quantityOf(this.entry, item) }));
-    const adding = panel(page.t("stock.title"), form);
-    show(this.body, adding, this.entryList(), sectionTitle(page.t(`attendance.${this.group}`)), ...register.elements);
+    const form = this.form(() => register.update({ id: this.entry.id, kind: this.entry.kind, quantityOf: (item) => quantityOf(this.entry, item) }));
+    show(this.body, this.formPanel(form), this.entryList(), ...register.elements);
+  }
+
+  private formPanel(form: HTMLFormElement): HTMLElement {
+    const { t } = this.page;
+    const part = nest(el("details", "panel setting"), nest(el("summary"), el("b", "grow", t("stock.enter"))), box("setting-body", sectionTitle(t("stock.title")), form));
+    part.open = this.isOpen;
+    part.ontoggle = () => (this.isOpen = part.open);
+    return part;
   }
 
   private form(onChange: () => void): HTMLFormElement {
     const { entry, page } = this;
     const { t } = page;
-    const isSaved = entry.savedId !== null;
+    const isSaved = this.isSaved(entry);
     const form = el("form", "stock-form");
     form.noValidate = true;
     const submit = button(t(isSaved ? "action.save" : "action.add"), () => {}, { variant: "primary", key: "save" });
@@ -154,7 +173,10 @@ class StockPage {
       };
       return field(t(`food.${item}`), numberInput(entry.quantities[item] ?? "", type, { key: `stock ${item}` }));
     });
-    const cancel = isSaved && button(t("action.cancel"), () => this.edit(this.fresh()));
+    const cancel = isSaved && button(t("action.cancel"), () => {
+      this.isOpen = false;
+      this.edit(this.fresh());
+    });
     nest(form, box("stock-what", field(t("stock.kind"), kind), date), box("stock-boxes", ...boxes), row(submit, cancel));
 
     // Enter goes to the next box instead of sending a half-filled form.
@@ -184,6 +206,7 @@ class StockPage {
       const name = `${formatDate(entry.date)}, ${kind}`;
       const items = FOOD_ITEMS.filter((item) => entry.quantities[item]).map((item) => `${t(`food.${item}`)} ${entry.quantities[item]}`).join(", ");
       const edit = button(t("action.edit"), () => {
+        this.isOpen = true;
         this.edit(load(entry));
         this.body.querySelector(".stock-form")?.scrollIntoView({ block: "center" });
       }, { variant: "link", describe: `${t("action.edit")}, ${name}` });
