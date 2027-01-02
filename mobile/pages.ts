@@ -6,6 +6,11 @@ export const local = 'https://paperless.invalid/';
 export function page(name: 'login' | 'builder') {
   const icon = 'data:image/svg+xml,' + encodeURIComponent(ASSETS['favicon.svg'].body);
   let html = ASSETS[name + '.html'].body
+    // Render immediately when fonts are unavailable or slow.
+    .replace(
+      'href="https://fonts.googleapis.com/css2',
+      `media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2`
+    )
     .replace(/\/assets\/favicon\.svg[^"]*/g, () => icon)
     .replace(
       /<link rel="stylesheet" href="\/assets\/styles.css[^"]*">/,
@@ -33,6 +38,12 @@ export function page(name: 'login' | 'builder') {
       .replace(
         '</body>',
         `<script>
+        if (!window.AbortSignal || !AbortSignal.any) {
+          const warning = document.createElement('p');
+          warning.className = 'status error';
+          warning.textContent = 'Update Android System WebView to use all Paperless features.';
+          document.getElementById('go').before(warning);
+        }
         const site = document.getElementById('site');
         site.value = localStorage.getItem('site') || '';
         document.getElementById('go').onclick = event => {

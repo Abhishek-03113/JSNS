@@ -106,7 +106,8 @@ export default function App() {
             if (session) {
               if (data === 'signed-out' && (url === session.origin || url.startsWith(session.origin + '/')))
                 signedOut();
-            } else if (url === local || url + '/' === local) {
+            } else if (url === local || url + '/' === local || url === 'about:blank') {
+              // Android can report about:blank for loadDataWithBaseURL on bundled pages.
               if (offline) setOffline(false);
               else if (data === 'preview:') setOffline(true);
               else void connect(data);
