@@ -15,7 +15,8 @@ export function mealsHead({ t, shown, look }: SchoolPage, current: keyof typeof 
   return box(
     "page-head",
     row(
-      el("h1", "page-title", t("shell.meals")),
+      // The main menu already shows it, so it is only read out.
+      el("h1", "sr-only", t("shell.meals")),
       tabs(t("shell.meals"), pages, current),
       datePicker(shown.month, (month) => look({ month }), { unit: "month", describe: t("attendance.month"), key: "month", hasSteps: true }),
     ),
