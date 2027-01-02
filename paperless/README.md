@@ -20,7 +20,7 @@ Postgres (Supabase works) with its edit, student and response links.
 | `/school/meals`, `/school/menus`, `/school/dishes`, `/school/stock`, `/school/amounts` | Meals: the menu each week follows, the menus themselves, the dishes, the stock, and the grams and rates behind them |
 | `/school/reports` | Every register and report by month, day or school year, as PDF or Excel |
 | `/school/settings` | School: classes, details, staff, facilities, access and the history of changes. `/school/classes` and the like open one of them |
-| `/connectors` | The Claude connector URL and connected apps, and API tokens for scripts |
+| `/connectors` | API tokens for scripts, and the Claude connector (off for now) |
 
 The paper reader runs in the browser (`src/web/lib/mcq.ts`) and is a port of the
 [MCQ Form Builder artifact](https://claude.ai/artifact/C4FABJbasGdXieEFkRzgiz)'s parser: numbered
@@ -156,6 +156,10 @@ Executable deployment. Then:
 3. While signed in, open `/api/executor/ping`. It should return your email.
 
 ## Claude connector (MCP)
+
+**Off for now.** Nobody used it, and it opened the app to sign-in requests from anyone. `/mcp`, `/oauth/*`, its
+`/.well-known/` pages and `/api/connections` answer 404, and the Connectors page shows it grayed out. Set
+`CONNECTOR_ENABLED=true` to bring it back, and put the paragraph about connected apps back in `src/web/privacy.html`.
 
 The app is also a remote MCP server at `<BASE_URL>/mcp`, so it can be added to claude.ai as a custom
 connector and called from the connected artifact (`artifact/`). claude.ai connects with OAuth, which

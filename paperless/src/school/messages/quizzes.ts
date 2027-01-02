@@ -89,6 +89,8 @@ export const quizzes = {
 
   "apps.title": ["Connectors", "Connectors"],
   "apps.howTo": ["Add it in Claude under Settings, Connectors, as a custom connector named {app}", "Claude मध्ये Settings, Connectors येथे {app} या नावाने custom connector म्हणून जोडा"],
+  "apps.off": ["Off for now", "सध्या बंद"],
+  "apps.offText": ["Connecting Claude to {app} is switched off for now", "Claude ला {app} जोडण्याची सोय सध्या बंद आहे"],
   "apps.none": ["Not connected yet", "अजून जोडलेले नाही"],
   "apps.used": ["Used {date}", "वापर {date}"],
   "apps.connected": ["Connected {date}", "जोडले {date}"],

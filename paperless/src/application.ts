@@ -143,7 +143,7 @@ async function ownForm(ctx: Ctx, user: User, id: string): Promise<FormRecord> {
 
 // Routes
 
-function buildRouter() {
+function buildRouter(cfg: Config) {
   const r = new Router<Ctx>();
   /**
    * Pages are never cached (they depend on who is signed in). Assets requested with their content
@@ -269,7 +269,7 @@ function buildRouter() {
         requestedScopes: GOOGLE_SCOPES,
       },
       executorConfigured: !!ctx.cfg.executorScriptId,
-      features: { answerSuggestions: !!ctx.answers },
+      features: { answerSuggestions: !!ctx.answers, connector: ctx.cfg.connector },
     });
   });
 
@@ -402,26 +402,28 @@ function buildRouter() {
     return new Response(null, { status: 204 });
   });
 
-  // Apps connected through OAuth (e.g. the Claude connector), managed from the dashboard
-  r.on("GET", "/api/connections", async (_req, _p, ctx) => {
-    const user = requireAuth(ctx, { sessionOnly: true });
-    const grants = await ctx.store.listGrants(user.id);
-    return json({ connections: grants.map((g) => ({ id: g.id, name: g.client_name, connectedAt: iso(g.created_at), lastUsedAt: iso(g.last_used_at) })) });
-  });
-  r.on("DELETE", "/api/connections/:id", async (_req, p, ctx) => {
-    const user = requireAuth(ctx, { sessionOnly: true });
-    if (!(await ctx.store.deleteGrant(user.id, p.id!))) throw new AppError(404, "not_found", "No connection with that id.");
-    return new Response(null, { status: 204 });
-  });
-
   registerSchoolRoutes(r, requireAuth);
 
-  // OAuth authorization server + MCP endpoint for claude.ai connectors
-  registerOAuthRoutes(r);
-  r.on("POST", "/mcp", (req, _p, ctx) => {
-    if (!ctx.auth || ctx.auth.via === "session") return mcpChallenge(ctx.cfg);
-    return handleMcp(req, ctx, ctx.auth.user);
-  });
+  if (cfg.connector) {
+    // Apps connected through OAuth (e.g. the Claude connector), managed from the dashboard
+    r.on("GET", "/api/connections", async (_req, _p, ctx) => {
+      const user = requireAuth(ctx, { sessionOnly: true });
+      const grants = await ctx.store.listGrants(user.id);
+      return json({ connections: grants.map((g) => ({ id: g.id, name: g.client_name, connectedAt: iso(g.created_at), lastUsedAt: iso(g.last_used_at) })) });
+    });
+    r.on("DELETE", "/api/connections/:id", async (_req, p, ctx) => {
+      const user = requireAuth(ctx, { sessionOnly: true });
+      if (!(await ctx.store.deleteGrant(user.id, p.id!))) throw new AppError(404, "not_found", "No connection with that id.");
+      return new Response(null, { status: 204 });
+    });
+
+    // OAuth authorization server + MCP endpoint for claude.ai connectors
+    registerOAuthRoutes(r);
+    r.on("POST", "/mcp", (req, _p, ctx) => {
+      if (!ctx.auth || ctx.auth.via === "session") return mcpChallenge(ctx.cfg);
+      return handleMcp(req, ctx, ctx.auth.user);
+    });
+  }
 
   return r;
 }
@@ -465,7 +467,7 @@ export async function createApp(cfg: Config, deps: { store?: Store } = {}): Prom
   const tokens = new TokenService(cfg, store, new Sealer(cfg.sessionSecret));
   const script = new AppsScriptClient(cfg);
   const answers = answerProviderFromEnv(cfg);
-  const router = buildRouter();
+  const router = buildRouter(cfg);
   const appOrigin = new URL(cfg.baseUrl).origin;
   const allowAnyOrigin = cfg.corsOrigins.includes("*");
 
@@ -525,6 +527,13 @@ export async function createApp(cfg: Config, deps: { store?: Store } = {}): Prom
     };
 
     try {
+      const m = router.match(req.method, path);
+      if (!m) return wantsHtml(req) ? PAGES.notFound() : withCors(json({ error: { code: "not_found", message: "No such endpoint. Check the path against the API docs." } }, 404));
+      if ("allowed" in m)
+        return wantsHtml(req)
+          ? PAGES.notFound()
+          : withCors(json({ error: { code: "method_not_allowed", message: "Use " + m.allowed.join(", ") + "." } }, 405, { allow: m.allowed.join(", ") }));
+
       // An API token wins over the session cookie.
       let auth: Auth | null = null;
       let sessionToken: string | null = null;
@@ -572,12 +581,6 @@ export async function createApp(cfg: Config, deps: { store?: Store } = {}): Prom
         }
       }
 
-      const m = router.match(req.method, path);
-      if (!m) return wantsHtml(req) ? PAGES.notFound() : withCors(json({ error: { code: "not_found", message: "No such endpoint. Check the path against the API docs." } }, 404));
-      if ("allowed" in m)
-        return wantsHtml(req)
-          ? PAGES.notFound()
-          : withCors(json({ error: { code: "method_not_allowed", message: "Use " + m.allowed.join(", ") + "." } }, 405, { allow: m.allowed.join(", ") }));
       seen.route = m.pattern;
       return withCors(await m.handler(req, m.params, { cfg, store, schools, tokens, script, answers, auth, sessionToken }));
     } catch (e) {

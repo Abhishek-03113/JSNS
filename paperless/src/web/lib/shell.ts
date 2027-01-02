@@ -10,7 +10,7 @@ export interface Me {
   user: { email: string; name: string; picture: string };
   google: { connected: boolean; missingScopes: string[] };
   executorConfigured: boolean;
-  features: { answerSuggestions: boolean };
+  features: { answerSuggestions: boolean; connector: boolean };
 }
 
 /** Marks the open page in the main menu. */

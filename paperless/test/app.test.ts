@@ -80,6 +80,7 @@ beforeAll(async () => {
     APPS_SCRIPT_EXECUTOR_ID: "executor-script-id",
     DATABASE_URL: DB_URL,
     CORS_ORIGINS: "https://artifact.example",
+    CONNECTOR_ENABLED: "true",
     ...mockEnv(google),
   });
   app = await createApp(cfg);
@@ -638,7 +639,7 @@ describe("answer suggestions slot", () => {
   test("off by default: /api/me says so and the endpoint answers 501", async () => {
     const cookie = await signIn();
     const me = (await (await call("GET", "/api/me", { cookie })).json()) as any;
-    expect(me.features).toEqual({ answerSuggestions: false });
+    expect(me.features).toEqual({ answerSuggestions: false, connector: true });
     const r = await call("POST", "/api/answers/suggest", { cookie, body: { questions: [{ index: 0, question: "Q", options: ["a", "b"] }] } });
     expect(r.status).toBe(501);
     expect(((await r.json()) as any).error.code).toBe("not_configured");
