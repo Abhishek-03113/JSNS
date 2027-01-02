@@ -15,7 +15,7 @@ Postgres (Supabase works) with its edit, student and response links.
 | `/` | Sign-in when signed out. Signed in: Quizzes, the builder. Drop a `.docx`/`.txt` paper or paste text, check the answers in the scrolling review (tap an option to set it, Edit to fix text), set the form options, **Make form**, and get the edit and student links |
 | `/forms` | Read-only list of the forms made, with response counts, the two links, and each form's questions |
 | `/school` | Today: how many came in each class, and the meal worked out from it. A new school is set up here, followed by an optional animated demo that uses example data only |
-| `/school/meals`, `/school/dishes`, `/school/stock`, `/school/amounts` | Meals: the month's menu, the dishes, the stock, and the grams and rates behind them |
+| `/school/meals`, `/school/menus`, `/school/dishes`, `/school/stock`, `/school/amounts` | Meals: the menu each week follows, the menus themselves, the dishes, the stock, and the grams and rates behind them |
 | `/school/reports` | Every register and report by month, day or school year, as PDF or Excel |
 | `/school/settings` | School: classes, details, staff, facilities, access and the history of changes. `/school/classes` and the like open one of them |
 | `/connectors` | The Claude connector URL and connected apps, and API tokens for scripts |

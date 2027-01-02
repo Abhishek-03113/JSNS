@@ -4,7 +4,8 @@ import { translator, type Language } from "../../school/i18n.ts";
 import type { AttendanceRecord } from "../../school/attendance.ts";
 import type { AttendanceEntry } from "../../school/input.ts";
 import type { StockEntry } from "../../school/meals/accounts.ts";
-import type { MealNorms } from "../../school/meals/norms.ts";
+import { DEFAULT_NORMS } from "../../school/meals/defaultNorms.ts";
+import type { MealNorms, WeekPlan } from "../../school/meals/norms.ts";
 import { FACILITY_NAMES, PROFILE_FIELDS, type Facilities, type Profile, type StaffRole } from "../../school/profile.ts";
 import { REPORTS } from "../../school/reports/catalog.ts";
 import { reportContext, type ReportListing } from "../../school/reports/definition.ts";
@@ -13,14 +14,14 @@ import type { ClassRecord, DayChange, NormsRecord, School, SchoolRecords, StaffR
 import { el, toast } from "../lib/ui.ts";
 import { amounts } from "./amounts.ts";
 import { dishes } from "./dishes.ts";
-import { menu } from "./menu.ts";
+import { menu, menus } from "./menu.ts";
 import { makePage, showing, type SchoolPage, type Section } from "./page.ts";
 import { reports } from "./reports.ts";
 import { settings } from "./settings.ts";
 import { stock } from "./stock.ts";
 import { today } from "./today.ts";
 
-const SECTIONS = { today, meals: menu, dishes, stock, amounts, reports, school: settings(null) } satisfies Record<string, Section>;
+const SECTIONS = { today, meals: menu, menus, dishes, stock, amounts, reports, school: settings(null) } satisfies Record<string, Section>;
 export type DemoSection = keyof typeof SECTIONS;
 
 const ENROLLED = [24, 31, 28, 26];
@@ -54,7 +55,10 @@ function sampleRecords(id: string, date: string, unmarkedFrom: string, language:
     });
   }
   const days = new Map<string, string | null>();
-  const norms: NormsRecord[] = [];
+  // A third menu, so there is another one to select.
+  const [first, second] = DEFAULT_NORMS.weekPlans as [WeekPlan, WeekPlan];
+  const third = first.map((dish, i) => (i % 2 ? dish : second[i]!));
+  const norms: NormsRecord[] = [{ fromMonth: monthOf(firstDate), norms: { ...DEFAULT_NORMS, weekPlans: [first, second, third] } }];
   const opening: StockEntry = {
     date: firstDate,
     classGroup: "1-5",
@@ -163,7 +167,7 @@ export function startDemo(screen: HTMLElement, language: Language, isTodayMarked
     const next = el("div", "workspace");
     await SECTIONS[current](page, next);
     view.replaceChildren(...next.childNodes);
-    const nav = ["dishes", "stock", "amounts"].includes(current) ? "meals" : current;
+    const nav = ["menus", "dishes", "stock", "amounts"].includes(current) ? "meals" : current;
     for (const link of header.querySelectorAll<HTMLElement>("[data-nav]")) {
       if (link.dataset.nav === nav) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");

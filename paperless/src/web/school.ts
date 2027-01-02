@@ -6,7 +6,7 @@ import { showLanguage, storedLanguage, storeLanguage } from "./lib/language.ts";
 import { $, api, el, initShell, markNav } from "./lib/ui.ts";
 import { amounts } from "./school/amounts.ts";
 import { dishes } from "./school/dishes.ts";
-import { menu } from "./school/menu.ts";
+import { menu, menus } from "./school/menu.ts";
 import { button, errorText, openPage, panel, type Section } from "./school/page.ts";
 import { reports } from "./school/reports.ts";
 import { SETTINGS, settings, type SettingName } from "./school/settings.ts";
@@ -23,6 +23,7 @@ interface Place {
 const PLACES: Record<string, Place> = {
   today: { nav: "today", title: "nav.dashboard", draw: today },
   meals: { nav: "meals", title: "nav.meals", draw: menu },
+  menus: { nav: "meals", title: "menu.library", draw: menus },
   dishes: { nav: "meals", title: "nav.dishes", draw: dishes },
   stock: { nav: "meals", title: "nav.stock", draw: stock },
   amounts: { nav: "meals", title: "nav.amounts", draw: amounts },

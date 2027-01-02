@@ -1,34 +1,38 @@
-/* The month's menu: which weekly menu each week follows, and the days that differ. */
+/* Menus. The school makes its weekly menus once (A to F) and then selects which one each week of the month follows. */
 import { CLASS_GROUP_KEYS } from "../../school/attendance.ts";
 import { datesOfMonth, weekdayOf } from "../../school/calendar.ts";
 import { dayLabel, monthLabel, shortWeekdayLabel, weekdayLabel, type Language } from "../../school/i18n.ts";
 import { DEFAULT_NORMS } from "../../school/meals/defaultNorms.ts";
-import { DEFAULT_WEEK_ORDER, plannedDish, weekOfMonth, WEEKS_IN_MONTH, type MealNorms, type WeekPlan } from "../../school/meals/norms.ts";
+import { plannedDish, weekOfMonth, WEEKS_IN_MONTH, type MealNorms, type WeekPlan } from "../../school/meals/norms.ts";
 import type { MealView } from "../../school/service.ts";
 import { el } from "../lib/ui.ts";
 import { dishSelect } from "./dish.ts";
-import { button, chip, mealsHead, MENU_LETTERS, panel, run, selectInput, show, table, type SchoolPage, type Section } from "./page.ts";
+import { button, mealsHead, MENU_LETTERS, panel, run, selectInput, show, table, type SchoolPage, type Section } from "./page.ts";
 
 type Pattern = "two" | "same" | "each" | "pick";
-const ORDERS: Record<Exclude<Pattern, "pick">, number[]> = { two: DEFAULT_WEEK_ORDER, same: Array(WEEKS_IN_MONTH).fill(0), each: Array.from({ length: WEEKS_IN_MONTH }, (_, i) => i) };
 const MONDAY_TO_SATURDAY = [1, 2, 3, 4, 5, 6];
 
 interface Draft {
   weekPlans: WeekPlan[];
   weekOrder: number[];
-  /** "I choose for each week" stays selected even while the choice matches another pattern. */
-  isPicking: boolean;
+  /** The way of repeating that was chosen, which stays chosen even while the weeks also match another. */
+  pattern: Pattern | null;
+  /** How many menus there were before "each week" added copies, which go again if another way is chosen. */
+  ownCount: number | null;
   isOnlyThisMonth: boolean;
 }
-/** Menus changed but not saved, by school and month. */
+/** Menus changed but not saved, by school and month. Shared by the two pages. */
 const drafts = new Map<string, Draft>();
 let selectedDate: string | null = null;
 
 const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-function patternOf({ weekOrder, isPicking }: Draft): Pattern {
-  if (isPicking) return "pick";
-  return (Object.keys(ORDERS) as (keyof typeof ORDERS)[]).find((name) => isSame(ORDERS[name], weekOrder)) ?? "pick";
+function patternOf({ weekOrder, pattern }: Draft): Pattern {
+  if (pattern) return pattern;
+  const count = new Set(weekOrder).size;
+  if (count === 1) return "same";
+  if (count === WEEKS_IN_MONTH) return "each";
+  return weekOrder.every((plan, i) => plan === weekOrder[i % 2]) ? "two" : "pick";
 }
 
 /** Makes sure a menu exists: the ready-made one when its dishes are known, otherwise a copy of an earlier menu. */
@@ -41,46 +45,56 @@ function addMenusUpTo(draft: Draft, index: number, norms: MealNorms) {
   }
 }
 
-/** Only the menus some week follows, lettered again from the first. */
-function withoutUnused({ weekPlans, weekOrder }: Draft): Pick<MealNorms, "weekPlans" | "weekOrder"> {
-  const used = [...new Set(weekOrder)].sort();
-  return { weekPlans: used.map((index) => weekPlans[index]!), weekOrder: weekOrder.map((index) => used.indexOf(index)) };
-}
-
-export const menu: Section = async (page, host) => {
+/** `month` selects menus for the weeks. `library` is where the menus are made. */
+const menuPage = (view: "month" | "library"): Section => async (page, host) => {
   const { t, language } = page;
   const { month } = page.shown;
   const { account, missingEntries } = await page.get<MealView>(`/meals?month=${month}`);
   const { norms } = account;
   const key = `${page.school.id} ${month}`;
-  const fresh = (): Draft => ({ weekPlans: structuredClone(norms.weekPlans), weekOrder: [...norms.weekOrder], isPicking: false, isOnlyThisMonth: false });
+  const fresh = (): Draft => ({ weekPlans: structuredClone(norms.weekPlans), weekOrder: [...norms.weekOrder], pattern: null, ownCount: null, isOnlyThisMonth: false });
   let draft = drafts.get(key) ?? fresh();
-  const letter = (index: number) => MENU_LETTERS[language][index]!;
+  const menuName = (index: number) => t("menu.menu", { letter: MENU_LETTERS[language][index]! });
+  const menuOptions = () => draft.weekPlans.map((_, index) => ({ value: String(index), label: menuName(index) }));
+  const weeksOf = (index: number) => draft.weekOrder.flatMap((plan, i) => (plan === index ? [i + 1] : []));
+  const weeksLabel = (weeks: number[]) => (weeks.length === WEEKS_IN_MONTH ? t("menu.everyWeek") : weeks.length === 1 ? t("menu.week", { week: weeks[0]! }) : t("menu.weeks", { weeks: weeks.join(", ") }));
 
   const body = el("div", "workspace");
   const change = (edit: (next: Draft) => void) => {
     edit(draft);
-    if (isSame(withoutUnused(draft), { weekPlans: norms.weekPlans, weekOrder: norms.weekOrder })) drafts.delete(key);
+    if (isSame([draft.weekPlans, draft.weekOrder], [norms.weekPlans, norms.weekOrder])) drafts.delete(key);
     else drafts.set(key, draft);
     draw();
   };
-  const useOrder = (pattern: Pattern) =>
+  const usePattern = (pattern: Pattern) =>
     change((next) => {
-      next.isPicking = pattern === "pick";
-      if (pattern === "pick") return;
-      addMenusUpTo(next, Math.max(...ORDERS[pattern]), norms);
-      next.weekOrder = [...ORDERS[pattern]];
+      next.pattern = pattern;
+      const [first, second = next.weekPlans.findIndex((_, index) => index !== first)] = [...new Set(next.weekOrder)] as [number, number?];
+      if (pattern === "same") next.weekOrder = Array<number>(WEEKS_IN_MONTH).fill(first);
+      if (pattern === "two") {
+        addMenusUpTo(next, 1, norms);
+        next.weekOrder = next.weekOrder.map((_, i) => (i % 2 ? (second < 0 ? 1 : second) : first));
+      }
+      if (pattern === "each") {
+        next.ownCount ??= next.weekPlans.length;
+        addMenusUpTo(next, WEEKS_IN_MONTH - 1, norms);
+        next.weekOrder = next.weekOrder.map((_, i) => i);
+      } else if (next.ownCount !== null && Math.max(...next.weekOrder) < next.ownCount) {
+        next.weekPlans.length = next.ownCount;
+        next.ownCount = null;
+      }
     });
 
   const canReset = DEFAULT_NORMS.weekPlans.flat().every((name) => norms.dishes.some((dish) => dish.name === name));
-  const isReadyMade = () => isSame(withoutUnused(draft), { weekPlans: DEFAULT_NORMS.weekPlans, weekOrder: DEFAULT_NORMS.weekOrder });
+  const readyCount = DEFAULT_NORMS.weekPlans.length;
+  const isReadyMade = () => isSame([draft.weekPlans.slice(0, readyCount), draft.weekOrder], [DEFAULT_NORMS.weekPlans, DEFAULT_NORMS.weekOrder]);
 
   function patternChoice(): HTMLElement {
     const box = panel();
     const choices = el("fieldset", "choices");
     choices.append(el("legend", undefined, t("menu.repeat")));
     const current = patternOf(draft);
-    for (const pattern of ["two", "same", "each", "pick"] as const) choices.append(choice("pattern", pattern, t(`menu.${pattern}`), t(`menu.${pattern}Hint`), pattern === current, () => useOrder(pattern)));
+    for (const pattern of ["two", "same", "each", "pick"] as const) choices.append(choice("pattern", pattern, t(`menu.${pattern}`), t(`menu.${pattern}Hint`), pattern === current, () => usePattern(pattern)));
     box.append(choices);
     if (!isReadyMade() && canReset) {
       box.append(
@@ -88,9 +102,9 @@ export const menu: Section = async (page, host) => {
           t("menu.backToReady"),
           () =>
             change((next) => {
-              next.weekPlans = structuredClone(DEFAULT_NORMS.weekPlans);
+              next.weekPlans = [...structuredClone(DEFAULT_NORMS.weekPlans), ...next.weekPlans.slice(readyCount)];
               next.weekOrder = [...DEFAULT_NORMS.weekOrder];
-              next.isPicking = false;
+              next.pattern = null;
             }),
           "link",
         ),
@@ -109,12 +123,10 @@ export const menu: Section = async (page, host) => {
     for (const [week, dates] of weeks) {
       const row = el("div", "week");
       const pick = el("label", "week-pick", t("menu.week", { week }));
-      const options = MENU_LETTERS[language].map((_, index) => ({ value: String(index), label: t(draft.weekPlans[index] ? "menu.menu" : "menu.newMenu", { letter: letter(index) }) }));
-      const select = selectInput(options, String(draft.weekOrder[week - 1]), (value) =>
+      const select = selectInput(menuOptions(), String(draft.weekOrder[week - 1]), (value) =>
         change((next) => {
-          addMenusUpTo(next, Number(value), norms);
           next.weekOrder[week - 1] = Number(value);
-          next.isPicking = true;
+          next.pattern = "pick";
         }),
       );
       select.classList.add("ready");
@@ -169,28 +181,69 @@ export const menu: Section = async (page, host) => {
     return [box];
   }
 
-  function menuCards(): HTMLElement {
+  /** The menus this month follows. Two in turn, or one for every week, are selected here; other weeks are selected in the calendar. */
+  function selectedMenus(): HTMLElement {
+    const cards = el("div", "menus");
+    const pattern = patternOf(draft);
+    const slots = pattern === "two" ? [0, 1].map((turn) => draft.weekOrder.flatMap((_, i) => (i % 2 === turn ? [i + 1] : []))) : [...new Set(draft.weekOrder)].sort().map(weeksOf);
+    for (const weeks of slots) {
+      const index = draft.weekOrder[weeks[0]! - 1]!;
+      const card = panel();
+      const head = el("div", "field-head");
+      if (pattern === "two" || pattern === "same") {
+        const select = selectInput(menuOptions(), String(index), (value) =>
+          change((next) => {
+            for (const week of weeks) next.weekOrder[week - 1] = Number(value);
+            next.pattern = pattern;
+          }),
+        );
+        select.classList.add("ready", "menu-select");
+        select.dataset.key = `slot ${weeks[0]}`;
+        select.setAttribute("aria-label", `${t("menu.select")}, ${weeksLabel(weeks)}`);
+        head.append(el("h3", "section-title", weeksLabel(weeks)), select);
+      } else head.append(el("h3", "section-title", menuName(index)), el("span", "hint", weeksLabel(weeks)));
+      card.append(head);
+      for (const weekday of MONDAY_TO_SATURDAY) {
+        const row = el("div", "menu-row", weekdayLabel(language, weekday));
+        row.append(el("span", "menu-dish", draft.weekPlans[index]![weekday - 1]));
+        card.append(row);
+      }
+      cards.append(card);
+    }
+    return cards;
+  }
+
+  /** Every menu the school has made, whether or not a week follows it. */
+  function library(): HTMLElement {
     const cards = el("div", "menus");
     const names = norms.dishes.map((dish) => ({ value: dish.name, label: dish.name }));
-    for (const index of [...new Set(draft.weekOrder)].sort()) {
+    draft.weekPlans.forEach((plan, index) => {
       const card = panel();
-      const weeks = draft.weekOrder.flatMap((plan, i) => (plan === index ? [i + 1] : []));
+      const weeks = weeksOf(index);
       const head = el("div", "field-head");
-      head.append(
-        el("h3", "section-title", t("menu.menu", { letter: letter(index) })),
-        el("span", "hint", weeks.length === WEEKS_IN_MONTH ? t("menu.everyWeek") : weeks.length === 1 ? t("menu.week", { week: weeks[0]! }) : t("menu.weeks", { weeks: weeks.join(", ") })),
-      );
+      head.append(el("h3", "section-title", menuName(index)));
+      if (weeks.length) head.append(el("span", "hint", weeksLabel(weeks)));
+      else {
+        const remove = button(t("action.remove"), () =>
+          change((next) => {
+            next.ownCount = null;
+            next.weekPlans.splice(index, 1);
+            next.weekOrder = next.weekOrder.map((at) => (at > index ? at - 1 : at));
+          }), "link");
+        remove.setAttribute("aria-label", `${t("action.remove")}, ${menuName(index)}`);
+        head.append(remove);
+      }
       card.append(head);
       for (const weekday of MONDAY_TO_SATURDAY) {
         const row = el("label", "menu-row", weekdayLabel(language, weekday));
-        const select = selectInput(names, draft.weekPlans[index]![weekday - 1]!, (value) => change((next) => (next.weekPlans[index]![weekday - 1] = value)));
+        const select = selectInput(names, plan[weekday - 1]!, (value) => change((next) => (next.weekPlans[index]![weekday - 1] = value)));
         select.classList.add("ready");
         select.dataset.key = `menu ${index} ${weekday}`;
         row.append(select);
         card.append(row);
       }
       cards.append(card);
-    }
+    });
     return cards;
   }
 
@@ -212,7 +265,7 @@ export const menu: Section = async (page, host) => {
         t("menu.save"),
         (self) =>
           run(self, async () => {
-            await page.send("PUT", "/meals/norms", { month, norms: { ...norms, ...withoutUnused(draft) }, isOnlyThisMonth: draft.isOnlyThisMonth });
+            await page.send("PUT", "/meals/norms", { month, norms: { ...norms, weekPlans: draft.weekPlans, weekOrder: draft.weekOrder }, isOnlyThisMonth: draft.isOnlyThisMonth });
             drafts.delete(key);
             await page.refresh("state.saved");
           }),
@@ -238,29 +291,52 @@ export const menu: Section = async (page, host) => {
     return rows.length ? [el("h2", "section-title", t("menu.monthSoFar")), table([{ label: t("attendance.group") }, ...facts], rows)] : [];
   }
 
-  function draw() {
+  function drawLibrary() {
+    const top = el("div", "field-head");
+    const title = el("div");
+    title.append(el("h2", "section-title", t("menu.library")), el("p", "hint", t("menu.libraryHint")));
+    const add = button(t("menu.add"), () => {
+      change((next) => addMenusUpTo(next, next.weekPlans.length, norms));
+      body.querySelector<HTMLElement>(`[data-key="menu ${draft.weekPlans.length - 1} 1"]`)?.focus();
+    }, "btn btn-primary");
+    add.dataset.key = "add menu";
+    add.disabled = draft.weekPlans.length >= WEEKS_IN_MONTH;
+    const back = el("a", "btn btn-secondary", t("menu.goSelect"));
+    back.href = "/school/meals";
+    const actions = el("div", "row");
+    actions.append(add, back);
+    top.append(title, actions);
+    show(body, top, library(), ...saveBar());
+  }
+
+  function drawMonth() {
+    const title = el("div", "field-head");
+    const manage = el("a", "link", t("menu.manage"));
+    manage.href = "/school/menus";
+    title.append(el("h2", "section-title", t("menu.select")), manage);
     const split = el("div", "split");
     const side = el("div", "side");
     side.append(patternChoice());
     const main = el("div", "main");
+    main.append(title, selectedMenus());
+    split.append(side, main);
     const head = el("div", "field-head");
     head.append(el("h2", "section-title", monthLabel(language, month)), el("span", "hint", t("menu.dayHint")));
-    main.append(head, calendar(), ...dayEditor());
-    split.append(side, main);
-    const title = el("div", "row");
-    title.append(el("h2", "section-title", t("menu.dishes")), isReadyMade() ? chip(t("key.readyTag")) : chip(t("key.changedTag"), "done"));
-    const addDish = el("a", "link", t("dishes.add"));
-    addDish.href = "/school/dishes";
-    title.append(addDish);
-    show(body, split, title, menuCards(), ...monthTable(), ...saveBar());
+    show(body, split, head, calendar(), ...dayEditor(), ...monthTable(), ...saveBar());
+  }
+  function draw() {
+    if (view === "library") drawLibrary();
+    else drawMonth();
   }
 
   host.append(mealsHead(page, "meals"));
   const missing = CLASS_GROUP_KEYS.reduce((sum, group) => sum + missingEntries[group], 0);
-  if (missing) host.append(el("p", "warn-line", t("meals.attendanceHint", { count: missing })));
+  if (missing && view === "month") host.append(el("p", "warn-line", t("meals.attendanceHint", { count: missing })));
   host.append(body);
   draw();
 };
+export const menu = menuPage("month");
+export const menus = menuPage("library");
 
 function choice(name: string, value: string, label: string, hint: string, isChecked: boolean, onPick: () => void): HTMLElement {
   const option = el("label", "choice");

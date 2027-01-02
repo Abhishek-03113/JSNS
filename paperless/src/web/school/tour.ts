@@ -59,12 +59,23 @@ const CLIPS: Clip[] = [
     ],
   },
   {
+    title: "tour.menuTitle",
+    captions: ["tour.menu1", "tour.menu2", "tour.menu3", "tour.menu4"],
+    start: "meals",
+    steps: [
+      { caption: 0, at: 'a[href="/school/menus"]', goTo: "menus" },
+      { caption: 1, at: key("add menu"), isPress: true },
+      { caption: 2, at: key("menu 3 1"), choose: DEFAULT_NORMS.dishes[8]!.name },
+      { caption: 3, at: `.save-bar ${SAVE}`, isPress: true },
+    ],
+  },
+  {
     title: "tour.weekTitle",
     captions: ["tour.week1", "tour.week2", "tour.week3"],
     start: "today",
     steps: [
       { caption: 0, at: nav("meals"), goTo: "meals" },
-      { caption: 1, at: key("week 3"), choose: "1" },
+      { caption: 1, at: key("slot 1"), choose: "2" },
       { caption: 2, at: `.save-bar ${SAVE}`, isPress: true },
     ],
   },
