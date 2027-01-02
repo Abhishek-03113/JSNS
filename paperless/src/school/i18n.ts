@@ -2,6 +2,7 @@
 import type { ClassGroupKey } from "./attendance.ts";
 import { daily } from "./messages/daily.ts";
 import { errors } from "./messages/errors.ts";
+import { landing } from "./messages/landing.ts";
 import { meals } from "./messages/meals.ts";
 import { quizzes } from "./messages/quizzes.ts";
 import { reports } from "./messages/reports.ts";
@@ -13,7 +14,7 @@ export const LANGUAGES = ["mr", "en"] as const;
 export type Language = (typeof LANGUAGES)[number];
 
 /** In one file per area under messages/. */
-const MESSAGES = { ...shell, ...errors, ...setup, ...daily, ...meals, ...school, ...reports, ...quizzes } as const;
+const MESSAGES = { ...shell, ...landing, ...errors, ...setup, ...daily, ...meals, ...school, ...reports, ...quizzes } as const;
 
 export type MessageKey = keyof typeof MESSAGES;
 export const hasMessage = (key: string): key is MessageKey => Object.hasOwn(MESSAGES, key);

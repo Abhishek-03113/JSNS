@@ -50,7 +50,7 @@ function consentPage(p: { clientName: string; email: string; redirectHost: strin
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@500&family=Inter:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="/assets/styles.css"></head>
 <body>
-<header class="top"><div class="top-inner"><span class="brand"><img src="/assets/favicon.svg" width="22" height="22" alt="">${APP_NAME}</span>
+<header class="top"><div class="top-inner"><span class="brand"><img src="/assets/logo.svg" width="22" height="22" alt="">${APP_NAME}</span>
 <div class="account"><span>${esc(p.email)}</span></div></div></header>
 <main class="page narrow">
   <section class="panel section consent">

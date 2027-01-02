@@ -5,14 +5,14 @@ import {ORIGIN} from './api.ts';
 
 export const local = 'https://paperless.invalid/';
 export function page(name: 'login' | 'builder') {
-  const icon = 'data:image/svg+xml,' + encodeURIComponent(ASSETS['favicon.svg'].body);
+  const image = (name: string) => 'data:image/svg+xml,' + encodeURIComponent(ASSETS[name].body);
   let html = ASSETS[name + '.html'].body
     // Render immediately when fonts are unavailable or slow.
-    .replace(
+    .replaceAll(
       'href="https://fonts.googleapis.com/css2',
       `media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2`
     )
-    .replace(/\/assets\/favicon\.svg[^"]*/g, () => icon)
+    .replace(/\/assets\/((?:favicon|logo)\.svg)[^"]*/g, (_, name) => image(name))
     .replace(
       /<link rel="stylesheet" href="\/assets\/styles.css[^"]*">/,
       () => '<style>' + ASSETS['styles.css'].body + '</style>'
@@ -30,25 +30,29 @@ export function page(name: 'login' | 'builder') {
   // These open in the phone's browser: the bundled page has no site of its own to go back to.
   html = html.replace(/href="(\/(?:privacy|terms|delete-account))"/g, `href="${ORIGIN}$1" target="_blank"`);
   if (name === 'login') {
-    html = html.replace(
+    html = html.replace('<body class="welcome">', '<body class="welcome in-app">').replace(
       '</body>',
       `<script>
         if (!window.AbortSignal || !AbortSignal.any) {
           const warning = document.createElement('p');
           warning.className = 'status error';
           warning.textContent = 'Update Android System WebView to use all Paperless features.';
-          document.getElementById('go').before(warning);
+          document.getElementById('status').before(warning);
         }
         localStorage.removeItem('site');
-        document.getElementById('go').onclick = event => {
+        for (const link of document.querySelectorAll('[data-sign-in]')) link.onclick = event => {
           event.preventDefault();
           window.ReactNativeWebView.postMessage('sign-in');
         };
+        const bar = document.createElement('div');
+        bar.className = 'welcome-bar';
+        bar.append(document.getElementById('actions'));
+        document.body.append(bar);
         const preview = document.createElement('button');
-        preview.className = 'text-btn';
-        preview.innerHTML = '<span class="en">Try a quiz offline</span><span class="mr">ऑफलाइन प्रश्नमंजुषा वापरून पहा</span>';
+        preview.className = 'welcome-offline';
+        preview.innerHTML = '<span class="en">Try a quiz offline</span><span class="mr">ऑफलाइन चाचणी वापरून पहा</span>';
         preview.onclick = () => window.ReactNativeWebView.postMessage('preview:');
-        document.getElementById('go').after(preview);
+        document.getElementById('quiz-copy').append(preview);
       </script></body>`
     );
   } else {

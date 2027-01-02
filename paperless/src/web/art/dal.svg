@@ -1,0 +1,7 @@
+<svg class="art-stock" viewBox="0 0 130 180" aria-hidden="true">
+<rect x="22" y="62" width="86" height="16" rx="6" fill="#d5412f"/>
+<path d="M16 78h98v102H16z" fill="#e8eef6"/>
+<path d="M16 112h98v68H16z" fill="#f0c04a"/>
+<rect x="24" y="122" width="82" height="36" rx="4" fill="#fff"/>
+<text x="65" y="147" text-anchor="middle" font-family="Anek Devanagari" font-weight="800" font-size="21" fill="#10233f" data-message="landing.dal">Dal</text>
+</svg>

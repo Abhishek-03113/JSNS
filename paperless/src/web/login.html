@@ -2,58 +2,151 @@
 <html lang="en">
 <head>
 {{HEAD}}
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Devanagari:wght@400;600;700;800&family=Kalam:wght@400;700&display=swap">
 <title>{{APP_NAME}}</title>
 </head>
-<body>
-<header class="top">
-  <div class="top-inner">
-    <a class="brand" href="/"><img src="/assets/favicon.svg" width="22" height="22" alt="">{{APP_NAME}}</a>
-    <div class="tabs to-end" role="group" aria-label="भाषा / Language">
-      <button class="tab" type="button" data-language="mr" lang="mr" aria-pressed="false">मराठी</button>
-      <button class="tab" type="button" data-language="en" lang="en" aria-pressed="true">English</button>
-    </div>
+<body class="welcome">
+<header class="welcome-top welcome-in">
+  <a class="welcome-brand" href="/"><img src="/assets/logo.svg" width="44" height="44" alt="">{{APP_NAME}}</a>
+  <div class="welcome-languages" role="group" aria-label="भाषा / Language">
+    <button type="button" data-language="mr" lang="mr" aria-pressed="false">मराठी</button>
+    <button type="button" data-language="en" lang="en" aria-pressed="true">English</button>
   </div>
 </header>
-<main class="page landing">
-  <section class="hero">
-    <div class="hero-copy">
-      <h1 class="hero-title" data-message="landing.title">Attendance, meal registers and quizzes in one place</h1>
-      <p class="hero-lede" data-message="landing.lede">Enter each class's attendance once. The mid-day meal registers and reports are worked out from it.</p>
-      <a class="btn btn-primary btn-lg" id="go" href="/auth/google">
-        <svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M17.6 9.2c0-.6-.1-1.2-.2-1.8H9v3.4h4.8a4.1 4.1 0 0 1-1.8 2.7v2.2h2.9c1.7-1.6 2.7-3.9 2.7-6.5Z"/><path fill="currentColor" opacity=".8" d="M9 18c2.4 0 4.5-.8 6-2.2l-2.9-2.2c-.8.5-1.8.9-3.1.9-2.4 0-4.4-1.6-5.1-3.8H.9v2.3A9 9 0 0 0 9 18Z"/><path fill="currentColor" opacity=".6" d="M3.9 10.7a5.4 5.4 0 0 1 0-3.4V5H.9a9 9 0 0 0 0 8l3-2.3Z"/><path fill="currentColor" opacity=".9" d="M9 3.6c1.3 0 2.5.5 3.5 1.4l2.6-2.6A9 9 0 0 0 .9 5l3 2.3C4.6 5.2 6.6 3.6 9 3.6Z"/></svg>
-        <span data-message="landing.signIn">Continue with Google</span>
-      </a>
-      <div class="status error" id="status" aria-live="polite" hidden></div>
-    </div>
-    <div class="hero-visual" aria-hidden="true">
-      <div class="sheet">
-        <div class="sheet-head"><span data-message="report.dailyAttendance">Daily attendance</span><span class="num">04/12/2026</span></div>
-        <div class="sheet-row sheet-o"><span data-message="class.class">Class</span><span data-message="class.enrolled">Enrolled</span><span data-message="attendance.present">Present</span></div>
-        <div class="sheet-row"><span>1</span><span>28</span><span>24</span></div>
-        <div class="sheet-row"><span>2</span><span>24</span><span>23</span></div>
-        <div class="sheet-row"><span>3</span><span>22</span><span>21</span></div>
-        <div class="sheet-row"><span>4</span><span>26</span><span>24</span></div>
-        <div class="sheet-row"><span>5</span><span>22</span><span>21</span></div>
-        <div class="sheet-row sheet-sum"><span data-message="attendance.total">Total</span><span>122</span><span>113</span></div>
+
+<main>
+  <section class="welcome-hero">
+    <div class="welcome-in">
+      <div class="welcome-intro">
+        <div class="welcome-copy">
+          <h1 class="welcome-title" data-message="landing.title">Make your school paperless</h1>
+          <p class="welcome-subtitle" data-message="landing.subtitle">Mid-day meal registers without the paperwork</p>
+          <div class="welcome-actions" id="actions">
+            <a class="btn btn-raised" id="go" href="/auth/google" data-sign-in>{{art/google.svg}}<span data-message="landing.signIn">Continue with Google</span></a>
+            <span data-message="landing.free">Free for schools</span>
+          </div>
+          <div class="status error" id="status" aria-live="polite" hidden></div>
+        </div>
+        <div class="welcome-crowd">
+{{art/crowd.svg}}
+        </div>
       </div>
-      <div class="formcard">
-        <div class="formcard-title" data-message="nav.meals">Mid-day meal</div>
-        <div class="formcard-fact"><span data-message="dishes.one">Dish</span><b lang="mr">मसालेभात</b></div>
-        <div class="formcard-fact"><span data-message="today.plates">Plates served</span><b>113</b></div>
-        <div class="formcard-fact"><span data-message="report.riceIssued">Rice cooked</span><b>11.300 kg</b></div>
-        <div class="formcard-fact"><span data-message="meals.cost">Cost (₹)</span><b>292.67</b></div>
-        <div class="formcard-foot"><span class="dot"></span><span data-message="landing.cardFoot">Form B, ready to print</span></div>
+
+      <div class="board">
+        <div class="board-chalk">
+          <div class="board-head"><span data-message="subject.attendance">Attendance</span><span data-message="landing.date">11 December 2026</span></div>
+          <div class="board-row board-labels"><span data-message="class.class">Class</span><span data-message="landing.roll">Roll</span><span data-message="attendance.present">Present</span><span data-message="attendance.absent">Absent</span></div>
+          <div class="board-classes" id="classes"></div>
+          <div class="board-row board-total"><span data-message="attendance.total">Total</span><span id="roll">122</span><span id="present">113</span><span id="absent">9</span></div>
+        </div>
+        <div class="board-register">
+          {{art/pin.svg}}
+          <h2 data-message="landing.register">Daily meal register</h2>
+          <dl>
+            <div><dt data-message="landing.served">Meals served</dt><dd id="served">113</dd></div>
+            <div><dt data-message="food.rice">Rice</dt><dd id="rice">11.300 kg</dd></div>
+            <div><dt data-message="food.moongDal">Moong dal</dt><dd id="dal">2.260 kg</dd></div>
+            <div><dt data-message="landing.cost">Cost</dt><dd id="cost">₹ 292.67</dd></div>
+            <div><dt data-message="landing.riceLeft">Rice in stock</dt><dd id="rice-left">108.700 kg</dd></div>
+          </dl>
+        </div>
       </div>
     </div>
   </section>
-  <section class="features">
-    <div class="feature"><h2 data-message="landing.attendanceTitle">Attendance by class</h2><p data-message="landing.attendanceText">Present and absent for each class and section. Classes 1–5, 6–8 and school totals add up by themselves, and unmarked classes stand out.</p></div>
-    <div class="feature"><h2 data-message="landing.mealsTitle">Mid-day meal accounts</h2><p data-message="landing.mealsText">Daily use, stock and cost come from attendance and the menu. Balances carry into the next month.</p></div>
-    <div class="feature"><h2 data-message="landing.reportsTitle">Reports to file</h2><p data-message="landing.reportsText">Form B, the daily registers and attendance summaries as PDF or Excel, in Marathi or English.</p></div>
-    <div class="feature"><h2 data-message="landing.quizTitle">Quizzes from question papers</h2><p data-message="landing.quizText">Add a paper, check the answers and get a graded Google Form in your own Drive.</p></div>
+
+  <section class="welcome-points">
+    <ul class="welcome-in">
+      <li>{{art/tick.svg}}<span data-message="landing.languages">Marathi and English</span></li>
+      <li>{{art/tick.svg}}<span data-message="landing.devices">Phone and computer</span></li>
+      <li>{{art/tick.svg}}<span data-message="landing.noNames">No student names</span></li>
+      <li>{{art/tick.svg}}<span data-message="landing.shared">Shared with your staff</span></li>
+    </ul>
+  </section>
+
+  <section class="welcome-section">
+    <div class="welcome-in welcome-split">
+      <div><h2 data-message="landing.mealsTitle">No more manual calculation</h2><p data-message="landing.mealsText">Every dish, every day.</p></div>
+      <div class="panel-meal">
+        {{art/meal.svg}}
+        <dl class="dish">
+          <div><dt data-message="landing.dish">Moong dal khichdi</dt><dd data-message="landing.dishMeals">113 meals</dd></div>
+          <div><dt data-message="food.rice">Rice</dt><dd>11.300 <span data-message="meals.kgShort">kg</span></dd></div>
+          <div><dt data-message="food.moongDal">Moong dal</dt><dd>2.260 <span data-message="meals.kgShort">kg</span></dd></div>
+          <div><dt data-message="landing.oil">Oil</dt><dd>0.565 <span data-message="meals.kgShort">kg</span></dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <section class="welcome-section on-sky">
+    <div class="welcome-in welcome-split reverse">
+      <div><h2 data-message="landing.stockTitle">Know your stock every day</h2><p data-message="landing.stockText">Rice, dal, oil and spices.</p></div>
+      <div class="panel-stock" aria-hidden="true">
+        <div><b>108.7 kg</b>{{art/rice.svg}}</div>
+        <div><b>17.7 kg</b>{{art/dal.svg}}</div>
+        <div><b class="is-short">−0.4 kg<br><span data-message="landing.short">Short</span></b>{{art/oil.svg}}</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="welcome-section">
+    <div class="welcome-in welcome-reports">
+      <div><h2 data-message="landing.reportsTitle">Reports ready to submit</h2><p data-message="landing.reportsText">School formats in PDF and Excel.</p></div>
+      <div class="panel-reports" aria-hidden="true">
+        <div class="register-behind far-left"><span data-message="report.tasteRegister">Tasting register</span>{{art/register-lines.svg}}</div>
+        <div class="register-behind left"><span data-message="landing.riceRegister">Rice register</span><svg class="art-lines" viewBox="0 0 290 340"><use href="#register-lines"/></svg></div>
+        <div class="register-behind far-right"><span data-message="landing.annualAttendance">Annual attendance</span><svg class="art-lines" viewBox="0 0 290 340"><use href="#register-lines"/></svg></div>
+        <div class="register-behind right"><span data-message="landing.dailyAttendance">Daily attendance</span><svg class="art-lines" viewBox="0 0 290 340"><use href="#register-lines"/></svg></div>
+        <div class="register-front">
+          <table>
+            <caption data-message="landing.formB">Form B, December 2026</caption>
+            <thead><tr><th data-message="attendance.date">Date</th><th data-message="landing.meals">Meals</th><th data-message="landing.riceKg">Rice kg</th><th data-message="landing.costRupees">Cost ₹</th></tr></thead>
+            <tbody>
+              <tr><td>07/12</td><td>109</td><td>10.9</td><td>282.31</td></tr>
+              <tr><td>08/12</td><td>115</td><td>11.5</td><td>297.85</td></tr>
+              <tr><td>09/12</td><td>111</td><td>11.1</td><td>287.49</td></tr>
+              <tr><td>10/12</td><td>118</td><td>11.8</td><td>305.62</td></tr>
+              <tr><td>11/12</td><td>113</td><td>11.3</td><td>292.67</td></tr>
+            </tbody>
+            <tfoot><tr><td data-message="attendance.total">Total</td><td>566</td><td>56.6</td><td>1465.94</td></tr></tfoot>
+          </table>
+          <div class="formats"><span class="is-pdf">PDF</span><span class="is-excel">Excel</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="welcome-section on-sky">
+    <div class="welcome-in welcome-split">
+      <div class="quiz-copy" id="quiz-copy"><h2 data-message="landing.quizTitle">Question papers into graded Google Forms</h2><p data-message="landing.quizText">Straight from your Word file.</p></div>
+      <div class="panel-quiz">{{art/quiz.svg}}</div>
+    </div>
+  </section>
+
+  <section class="welcome-section">
+    <div class="welcome-in welcome-questions">
+      <h2 data-message="landing.questions">Common questions</h2>
+      <dl>
+        <div><dt data-message="landing.askFree">Is it free?</dt><dd data-message="landing.answerFree">Yes, at present. Schools will be told before that changes.</dd></div>
+        <div><dt data-message="landing.askNames">Are student names stored?</dt><dd data-message="landing.answerNames">No. Only the number of children in each class.</dd></div>
+        <div><dt data-message="landing.askShared">Can other teachers use it?</dt><dd data-message="landing.answerShared">Yes. Every change shows who made it and when.</dd></div>
+        <div><dt data-message="landing.askGovernment">Is it a government app?</dt><dd data-message="landing.answerGovernment">No. Paperless is independent.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="welcome-end">
+    <div class="welcome-in">
+      <div><h2 data-message="landing.title">Make your school paperless</h2><a class="btn btn-raised" href="/auth/google" data-sign-in>{{art/google.svg}}<span data-message="landing.signIn">Continue with Google</span></a></div>
+      <svg class="art-children" viewBox="186 112 372 168" aria-hidden="true"><use href="#children"/></svg>
+    </div>
   </section>
 </main>
-<footer class="site-foot"><a href="/privacy" data-message="legal.privacy">Privacy</a><a href="/terms" data-message="legal.terms">Terms</a><a href="/delete-account" data-message="legal.delete">Delete account</a></footer>
+
+<div class="welcome-foot"><div class="welcome-in">
+  <nav aria-label="Privacy and terms"><a href="/privacy" data-message="legal.privacy">Privacy</a><a href="/terms" data-message="legal.terms">Terms</a><a href="/delete-account" data-message="legal.delete">Delete account</a></nav>
+{{CREDIT}}
+</div></div>
 <script type="module" src="/assets/login.js"></script>
 </body>
 </html>

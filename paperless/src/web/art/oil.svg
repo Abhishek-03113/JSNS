@@ -1,0 +1,6 @@
+<svg class="art-stock" viewBox="0 0 130 180" aria-hidden="true">
+<rect x="52" y="44" width="26" height="18" rx="4" fill="#d5412f"/>
+<path d="M50 62h30v14q26 10 26 36v68H24v-68q0-26 26-36z" fill="#e8eef6"/>
+<rect x="32" y="114" width="66" height="36" rx="4" fill="#fff"/>
+<text x="65" y="139" text-anchor="middle" font-family="Anek Devanagari" font-weight="800" font-size="21" fill="#10233f" data-message="landing.oil">Oil</text>
+</svg>

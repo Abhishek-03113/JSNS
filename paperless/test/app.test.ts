@@ -342,6 +342,7 @@ describe("build", () => {
     expect(ASSETS["login.js"]!.body).toContain("signIn.failed");
     expect(ASSETS["login.js"]!.body).not.toContain("stock.opening");
     for (const { body } of Object.values(ASSETS)) expect(body).not.toContain("sourceMappingURL");
+    for (const [name, { body }] of Object.entries(ASSETS)) if (name.endsWith(".html")) expect(body).not.toContain("{{");
   });
 });
 

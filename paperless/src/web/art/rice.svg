@@ -1,0 +1,6 @@
+<svg class="art-stock" viewBox="0 0 130 180" aria-hidden="true">
+<path d="M18 34C6 74 2 130 10 180h110c8-50 4-106-8-146z" fill="#f4e6c8"/>
+<path d="M14 34c8-8 18-8 24-22 8 8 16 8 27 8s19 0 27-8c6 14 16 14 24 22-12 8-90 8-102 0z" fill="#dcc697"/>
+<path d="M18 36h94" stroke="#a9653a" stroke-width="6" stroke-linecap="round"/>
+<text x="65" y="116" text-anchor="middle" font-family="Anek Devanagari" font-weight="800" font-size="27" fill="#10233f" data-message="food.rice">Rice</text>
+</svg>

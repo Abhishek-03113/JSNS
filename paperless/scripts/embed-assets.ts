@@ -8,7 +8,7 @@
  *   bun run embed          write the files
  *   bun run embed --check  exit 1 if a file is out of date (used by the tests)
  */
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import type { BunPlugin } from "bun";
 import { APP_NAME, GITHUB_URL, OPERATOR, PORTFOLIO_URL, SUPPORT_EMAIL } from "../src/brand.ts";
@@ -65,19 +65,22 @@ export async function renderAssets(): Promise<string> {
   const assets: Record<string, { body: string; type: string; hash: string }> = {
     "styles.css": asset(await bundle(join("styles", "index.css")), "text/css; charset=utf-8"),
     "favicon.svg": asset(await read(join(web, "favicon.svg")), "image/svg+xml"),
+    "logo.svg": asset(await read(join(web, "logo.svg")), "image/svg+xml"),
   };
-  // Every page shares head.html and ends with credit.html, and signed-in pages share header.html. Pages take the app's name from src/brand.ts and point at /assets/<name>?v=<hash>, so assets can be cached forever and still update.
+  // Every page shares head.html and ends with credit.html, or has it at {{CREDIT}}. Signed-in pages share header.html. {{art/name.svg}} puts a drawing in the page, where its words can change language. Pages take the app's name from src/brand.ts and point at /assets/<name>?v=<hash>, so assets can be cached forever and still update.
   const [head, header, credit] = await Promise.all(["head.html", "header.html", "credit.html"].map((name) => read(join(web, name))));
-  const foot = credit!.replace("{{PORTFOLIO_URL}}", PORTFOLIO_URL).replace("{{GITHUB_URL}}", GITHUB_URL) + "</body>";
+  const maker = credit!.trim().replace("{{PORTFOLIO_URL}}", PORTFOLIO_URL).replace("{{GITHUB_URL}}", GITHUB_URL);
+  const withCredit = (html: string) => (html.includes("{{CREDIT}}") ? html.replace("{{CREDIT}}", maker) : html.replace("</body>", `${maker}\n</body>`));
+  const withArt = (html: string) => html.replace(/\{\{(art\/[\w-]+\.svg)\}\}/g, (_, name: string) => readFileSync(join(web, name), "utf8").trim());
   const versioned = (html: string) =>
     html.replace(/\/assets\/([a-z0-9.-]+)(?=["'])/g, (m, name: string) => (assets[name] ? `/assets/${name}?v=${assets[name]!.hash}` : m));
   for (const page of PAGES) {
-    const html = (await read(join(web, `${page}.html`))).replace("{{HEAD}}", head!.trim()).replace("{{HEADER}}", header!.trim()).replaceAll("{{APP_NAME}}", APP_NAME).replace("</body>", foot).replace(/\n\s+/g, "\n");
+    const html = withCredit(withArt(await read(join(web, `${page}.html`)))).replace("{{HEAD}}", head!.trim()).replace("{{HEADER}}", header!.trim()).replaceAll("{{APP_NAME}}", APP_NAME).replace(/\n\s+/g, "\n");
     assets[`${page}.js`] = asset(await pageScript(page, html), "text/javascript; charset=utf-8");
     assets[`${page}.html`] = asset(versioned(html), "text/html; charset=utf-8");
   }
   for (const page of LEGAL_PAGES) {
-    const html = (await read(join(web, `${page}.html`))).replace("{{HEAD}}", head!.trim()).replaceAll("{{APP_NAME}}", APP_NAME).replaceAll("{{OPERATOR}}", OPERATOR).replaceAll("{{SUPPORT_EMAIL}}", SUPPORT_EMAIL).replace("</body>", foot);
+    const html = withCredit(await read(join(web, `${page}.html`))).replace("{{HEAD}}", head!.trim()).replaceAll("{{APP_NAME}}", APP_NAME).replaceAll("{{OPERATOR}}", OPERATOR).replaceAll("{{SUPPORT_EMAIL}}", SUPPORT_EMAIL);
     assets[`${page}.html`] = asset(versioned(html.replace(/\n\s+/g, "\n")), "text/html; charset=utf-8");
   }
   const migrationsDir = join(root, "migrations");
