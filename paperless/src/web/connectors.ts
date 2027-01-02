@@ -26,8 +26,9 @@ interface Connection {
 }
 const CONNECTOR_URL = `${location.origin}/mcp`;
 
-/** Off unless the server has it. */
+/** Off unless the server has them. */
 let hasConnector = false;
+let hasTokens = false;
 let connections: Connection[] | null = null;
 let tokens: Token[] | null = null;
 /** The token just made, shown this once. */
@@ -63,6 +64,7 @@ function draw() {
   $("mcp").classList.toggle("is-off", !hasConnector);
   $("claude-off").hidden = hasConnector;
   $("how-to").textContent = t(hasConnector ? "apps.howTo" : "apps.offText", { app: APP_NAME });
+  $("api").hidden = !hasTokens;
   $<HTMLInputElement>("token-name").placeholder = t("apps.tokenName");
   $("curl").textContent = exampleRequest();
   $("secret").hidden = !secret;
@@ -99,12 +101,12 @@ function draw() {
 
 async function load() {
   try {
-    const [apps, keys] = await Promise.all([hasConnector ? api<{ connections: Connection[] }>("GET", "/api/connections") : null, api<{ tokens: Token[] }>("GET", "/api/tokens")]);
+    const [apps, keys] = await Promise.all([hasConnector ? api<{ connections: Connection[] }>("GET", "/api/connections") : null, hasTokens ? api<{ tokens: Token[] }>("GET", "/api/tokens") : null]);
     connections = apps?.connections ?? null;
-    tokens = keys.tokens;
+    tokens = keys?.tokens ?? null;
     draw();
   } catch (error) {
-    show($("tokens"), failure(error, () => void load()));
+    show($(hasTokens ? "tokens" : "connections"), failure(error, () => void load()));
   }
 }
 
@@ -124,6 +126,7 @@ startLanguage(draw);
 startShell()
   .then(({ features }) => {
     hasConnector = features.connector;
+    hasTokens = features.apiTokens;
     return load();
   })
   .catch((error) => toast(errorText(error)));

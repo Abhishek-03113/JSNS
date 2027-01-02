@@ -20,7 +20,7 @@ Postgres (Supabase works) with its edit, student and response links.
 | `/school/meals`, `/school/menus`, `/school/dishes`, `/school/stock`, `/school/amounts` | Meals: the menu each week follows, the menus themselves, the dishes, the stock, and the grams and rates behind them |
 | `/school/reports` | Every register and report by month, day or school year, as PDF or Excel |
 | `/school/settings` | School: classes, details, staff, facilities, access and the history of changes. `/school/classes` and the like open one of them |
-| `/connectors` | API tokens for scripts, and the Claude connector (off for now) |
+| `/connectors` | The Claude connector and API tokens for scripts (both off for now) |
 
 The paper reader runs in the browser (`src/web/lib/mcq.ts`) and is a port of the
 [MCQ Form Builder artifact](https://claude.ai/artifact/C4FABJbasGdXieEFkRzgiz)'s parser: numbered
@@ -186,6 +186,9 @@ that OAuth client to share the same Cloud project. So `GOOGLE_CLIENT_ID`/`GOOGLE
 one-time setup by whoever hosts the app; teachers never see them.
 
 ## API
+
+**Not released yet.** API tokens are off: none can be made, ones made earlier are refused, and the Connectors page hides
+them. The pages use the same addresses with a signed-in session. Set `API_TOKENS_ENABLED=true` to release it.
 
 Browser calls use the session cookie. Everything else uses an API token made on the Connectors page:
 `Authorization: Bearer fbk_...`. Cross-origin callers must be listed in `CORS_ORIGINS` and use a

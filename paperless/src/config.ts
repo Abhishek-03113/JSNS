@@ -30,6 +30,8 @@ export interface Config {
   logRequests: boolean;
   /** The Claude connector: its OAuth and MCP endpoints. Off unless asked for, and then they don't exist. */
   connector: boolean;
+  /** API tokens, for programs that call the API. Off unless asked for, and then none are accepted. */
+  apiTokens: boolean;
   corsOrigins: string[];
   allowedEmails: string[];
   sessionDays: number;
@@ -66,6 +68,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     maxRequests: Math.max(1, Number(env.MAX_REQUESTS || 20)),
     logRequests: env.LOG_REQUESTS ? env.LOG_REQUESTS === "true" : !!env.VERCEL,
     connector: env.CONNECTOR_ENABLED === "true",
+    apiTokens: env.API_TOKENS_ENABLED === "true",
     corsOrigins: list(env.CORS_ORIGINS),
     allowedEmails: list(env.ALLOWED_EMAILS).map((e) => e.toLowerCase()),
     sessionDays: Number(env.SESSION_DAYS || 30),

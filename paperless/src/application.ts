@@ -90,7 +90,7 @@ function safeUrl(u: unknown): string | null {
 // Request helpers
 
 function requireAuth(ctx: Ctx, opts: { sessionOnly?: boolean } = {}): User {
-  if (!ctx.auth) throw new AppError(401, "unauthenticated", "Sign in with Google, or send an API token as `Authorization: Bearer fbk_...`.");
+  if (!ctx.auth) throw new AppError(401, "unauthenticated", ctx.cfg.apiTokens ? "Sign in with Google, or send an API token as `Authorization: Bearer fbk_...`." : "Sign in with Google.");
   if (ctx.auth.via === "oauth") throw new AppError(403, "wrong_endpoint", "Connector tokens only work on the MCP endpoint (/mcp).");
   if (opts.sessionOnly && ctx.auth.via !== "session") throw new AppError(403, "session_required", "This action needs a signed-in browser session.");
   return ctx.auth.user;
@@ -269,7 +269,7 @@ function buildRouter(cfg: Config) {
         requestedScopes: GOOGLE_SCOPES,
       },
       executorConfigured: !!ctx.cfg.executorScriptId,
-      features: { answerSuggestions: !!ctx.answers, connector: ctx.cfg.connector },
+      features: { answerSuggestions: !!ctx.answers, connector: ctx.cfg.connector, apiTokens: ctx.cfg.apiTokens },
     });
   });
 
@@ -384,23 +384,25 @@ function buildRouter(cfg: Config) {
     return json({ executor: ctx.cfg.executorScriptId, result });
   });
 
-  // API tokens, managed from the signed-in dashboard only
-  r.on("GET", "/api/tokens", async (_req, _p, ctx) => {
-    const user = requireAuth(ctx, { sessionOnly: true });
-    return json({ tokens: (await ctx.store.listApiTokens(user.id)).map(tokenJson) });
-  });
-  r.on("POST", "/api/tokens", async (req, _p, ctx) => {
-    const user = requireAuth(ctx, { sessionOnly: true });
-    const body = await readJson(req);
-    const name = typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0, 60) : "API token";
-    const { token, record } = await ctx.store.createApiToken(user.id, name);
-    return json({ token, record: tokenJson(record) }, 201);
-  });
-  r.on("DELETE", "/api/tokens/:id", async (_req, p, ctx) => {
-    const user = requireAuth(ctx, { sessionOnly: true });
-    if (!(await ctx.store.deleteApiToken(user.id, p.id!))) throw new AppError(404, "not_found", "No token with that id.");
-    return new Response(null, { status: 204 });
-  });
+  if (cfg.apiTokens) {
+    // API tokens, managed from the signed-in dashboard only
+    r.on("GET", "/api/tokens", async (_req, _p, ctx) => {
+      const user = requireAuth(ctx, { sessionOnly: true });
+      return json({ tokens: (await ctx.store.listApiTokens(user.id)).map(tokenJson) });
+    });
+    r.on("POST", "/api/tokens", async (req, _p, ctx) => {
+      const user = requireAuth(ctx, { sessionOnly: true });
+      const body = await readJson(req);
+      const name = typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0, 60) : "API token";
+      const { token, record } = await ctx.store.createApiToken(user.id, name);
+      return json({ token, record: tokenJson(record) }, 201);
+    });
+    r.on("DELETE", "/api/tokens/:id", async (_req, p, ctx) => {
+      const user = requireAuth(ctx, { sessionOnly: true });
+      if (!(await ctx.store.deleteApiToken(user.id, p.id!))) throw new AppError(404, "not_found", "No token with that id.");
+      return new Response(null, { status: 204 });
+    });
+  }
 
   registerSchoolRoutes(r, requireAuth);
 
@@ -549,10 +551,10 @@ export async function createApp(cfg: Config, deps: { store?: Store } = {}): Prom
           auth = { user, via: "mobile" };
         } else {
           const oauth = bearer.startsWith("fbo_");
-          const user = oauth ? await store.userForAccessToken(bearer) : await store.userForApiToken(bearer);
+          const user = oauth ? await store.userForAccessToken(bearer) : cfg.apiTokens ? await store.userForApiToken(bearer) : null;
           if (!user) {
             if (path === "/mcp") return withCors(mcpChallenge(cfg));
-            throw new AppError(401, "invalid_token", "That API token is not valid. Create a new one on the dashboard.");
+            throw new AppError(401, "invalid_token", cfg.apiTokens ? "That API token is not valid. Create a new one on the dashboard." : "API tokens are switched off.");
           }
           auth = { user, via: oauth ? "oauth" : "token" };
         }
@@ -576,7 +578,7 @@ export async function createApp(cfg: Config, deps: { store?: Store } = {}): Prom
           const origin = req.headers.get("origin");
           const site = req.headers.get("sec-fetch-site");
           if ((origin && origin !== appOrigin) || (site && !["same-origin", "none"].includes(site))) {
-            throw new AppError(403, "cross_site", "For your security, changes can only be made from this app's own pages. Programs calling the API need an API token.");
+            throw new AppError(403, "cross_site", "For your security, changes can only be made from this app's own pages.");
           }
         }
       }
