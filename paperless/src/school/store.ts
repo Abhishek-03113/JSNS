@@ -32,6 +32,11 @@ export interface DayChange {
   /** null is a holiday. */
   dish: string | null;
 }
+/** `after: null` clears the entry. */
+export interface AttendanceChange {
+  before: AttendanceRecord | null;
+  after: AttendanceRecord | null;
+}
 export interface NormsRecord {
   fromMonth: string;
   norms: MealNorms;
@@ -97,7 +102,7 @@ export class SchoolStore {
       const [row] = await tx`
         SELECT 1 FROM schools s WHERE s.id = ${schoolId}
           AND EXISTS (SELECT 1 FROM school_users u WHERE u.school_id = s.id AND u.email = lower(${user.email}))
-        FOR UPDATE`;
+        FOR NO KEY UPDATE`;
       if (!row) throw schoolError(404, "not_found");
       return work(new SchoolRecords(tx, schoolId, user, removed));
     });
@@ -261,16 +266,24 @@ export class SchoolRecords {
     return row.first;
   }
 
-  async saveAttendance(record: AttendanceRecord) {
+  /** One statement saves, clears and logs every class, so the school is locked for one trip however many there are. */
+  async changeAttendance(changes: AttendanceChange[]) {
     await this.sql`
-      INSERT INTO class_attendance (school_id, class_id, date, enrolled, present, absent, marked_by)
-      VALUES (${this.schoolId}, ${record.classId}, ${record.date}::date, ${record.enrolled}, ${record.present}, ${record.absent}, ${this.user.id})
-      ON CONFLICT (class_id, date) DO UPDATE SET enrolled = excluded.enrolled, present = excluded.present, absent = excluded.absent,
-        marked_by = excluded.marked_by, updated_at = now()`;
-  }
-
-  async clearAttendance(classId: string, date: string) {
-    await this.sql`DELETE FROM class_attendance WHERE school_id = ${this.schoolId} AND class_id = ${classId} AND date = ${date}::date`;
+      WITH change AS (
+        SELECT before, after FROM jsonb_to_recordset(${JSON.stringify(changes)}::text::jsonb) AS entry(before jsonb, after jsonb)
+      ), cleared AS (
+        DELETE FROM class_attendance a USING change
+        WHERE change.after IS NULL AND a.school_id = ${this.schoolId} AND a.class_id = (change.before->>'classId')::uuid AND a.date = (change.before->>'date')::date
+      ), saved AS (
+        INSERT INTO class_attendance (school_id, class_id, date, enrolled, present, absent, marked_by)
+        SELECT ${this.schoolId}, record."classId", record.date, record.enrolled, record.present, record.absent, ${this.user.id}
+        FROM change, jsonb_to_record(change.after) AS record("classId" uuid, date date, enrolled integer, present integer, absent integer)
+        WHERE change.after IS NOT NULL
+        ON CONFLICT (class_id, date) DO UPDATE SET enrolled = excluded.enrolled, present = excluded.present, absent = excluded.absent,
+          marked_by = excluded.marked_by, updated_at = now()
+      )
+      INSERT INTO school_audit_log (school_id, user_id, user_email, subject, before, after)
+      SELECT ${this.schoolId}, ${this.user.id}, ${this.user.email}, 'attendance', before, after FROM change`;
   }
 
   // Menu, holidays and meal stock

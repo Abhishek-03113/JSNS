@@ -5,7 +5,7 @@ import { schoolError, type AttendanceEntry } from "./input.ts";
 import { mealAccount, type MealAccount } from "./meals/accounts.ts";
 import { DEFAULT_NORMS } from "./meals/defaultNorms.ts";
 import type { MealNorms } from "./meals/norms.ts";
-import type { ClassRecord, DayChange, NormsRecord, SchoolRecords } from "./store.ts";
+import type { AttendanceChange, ClassRecord, DayChange, NormsRecord, SchoolRecords } from "./store.ts";
 
 /** Before any attendance or stock there is nothing to account for. */
 const EARLIEST = "2000-01-01";
@@ -39,14 +39,13 @@ export async function markAttendance(school: SchoolRecords, date: string, entrie
   if (holidayRule(await school.dayChanges(date, date))(date)) throw schoolError(409, "holiday", "date");
   const classes = new Map((await school.classes()).map((schoolClass) => [schoolClass.id, schoolClass]));
   const existing = new Map((await school.attendance(date, date)).map((record) => [record.classId, record]));
+  const changes: AttendanceChange[] = [];
   for (const { classId, counts } of entries) {
     const schoolClass = classes.get(classId);
     if (!schoolClass) throw schoolError(404, "not_found");
     const before = existing.get(classId);
     if (!counts) {
-      if (!before) continue;
-      await school.clearAttendance(classId, date);
-      await school.log("attendance", before, null);
+      if (before) changes.push({ before, after: null });
       continue;
     }
     if (!before && schoolClass.closedOn && schoolClass.closedOn <= date) throw schoolError(409, "class_closed", classId);
@@ -55,9 +54,9 @@ export async function markAttendance(school: SchoolRecords, date: string, entrie
     if (enrolled !== schoolClass.enrolled && enrolled !== before?.enrolled) throw schoolError(422, "total_mismatch", classId);
     const record = { classId, date, enrolled, ...counts };
     if (before && before.enrolled === enrolled && before.present === counts.present) continue;
-    await school.saveAttendance(record);
-    await school.log("attendance", before, record);
+    changes.push({ before: before ?? null, after: record });
   }
+  if (changes.length) await school.changeAttendance(changes);
 }
 
 /** Sets what a day was: a dish, a holiday (null), or as planned (undefined). */

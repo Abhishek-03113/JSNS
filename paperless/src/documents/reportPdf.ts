@@ -160,8 +160,17 @@ class ReportPages {
 
 const SCRIPT_RUNS = /[\u0900-\u097f\u200c\u200d]+|[^\u0900-\u097f\u200c\u200d]+/g;
 
+const fontInUse = new WeakMap<PDFKit.PDFDocument, Weight>();
+/** pdfkit opens the document's first font again each time it is chosen by name, so it is only chosen when it changes. */
+function useFont(doc: PDFKit.PDFDocument, weight: Weight) {
+  if (fontInUse.get(doc) === weight) return;
+  doc.font(weight);
+  fontInUse.set(doc, weight);
+}
+
 function measure(doc: PDFKit.PDFDocument, text: string, { size, weight }: { size: number; weight: Weight }): number {
-  doc.font(weight).fontSize(size);
+  useFont(doc, weight);
+  doc.fontSize(size);
   return (text.match(SCRIPT_RUNS) ?? []).reduce((width, run) => width + doc.widthOfString(run), 0);
 }
 
