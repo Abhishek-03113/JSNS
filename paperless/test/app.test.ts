@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:tes
 import { SQL } from "bun";
 import { createRequire } from "node:module";
 import { createApp, type App } from "../src/application.ts";
-import { SUPPORT_EMAIL } from "../src/brand.ts";
+import { GITHUB_URL, PORTFOLIO_URL, SUPPORT_EMAIL } from "../src/brand.ts";
 import { sha256 } from "../src/crypto.ts";
 import { GOOGLE_SCOPES, loadConfig } from "../src/config.ts";
 import { buildScript, validatePayload, type FormPayload } from "../src/mcq/script.ts";
@@ -655,6 +655,14 @@ describe("privacy, terms and account deletion", () => {
       const html = await response.text();
       expect(html).toContain(SUPPORT_EMAIL);
       expect(html).not.toContain("{{");
+    }
+  });
+
+  test("end, like the home page, with a link to the maker's site and GitHub", async () => {
+    for (const path of ["/", "/privacy", "/terms", "/delete-account"]) {
+      const html = await (await call("GET", path)).text();
+      expect(html).toContain(`<a href="${PORTFOLIO_URL}"`);
+      expect(html).toContain(`href="${GITHUB_URL}"`);
     }
   });
 

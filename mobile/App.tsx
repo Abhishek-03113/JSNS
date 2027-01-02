@@ -2,6 +2,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, Alert, BackHandler, Linking, NativeModules} from 'react-native';
 import WebView from 'react-native-webview';
 import {ORIGIN, isPaperless, validSession, signIn, type Session} from './api';
+import {GITHUB_URL, PORTFOLIO_URL} from '../paperless/src/brand.ts';
 import {local, page} from './pages';
 
 const vault = NativeModules.DeviceSession;
@@ -74,11 +75,13 @@ export default function App() {
           thirdPartyCookiesEnabled={false}
           originWhitelist={[ORIGIN, local]}
           onOpenWindow={({nativeEvent: {targetUrl}}) => {
+            // The links at the foot of each page. A bare address arrives with a slash added.
+            const credit = [PORTFOLIO_URL, GITHUB_URL].includes(targetUrl.replace(/\/$/, ''));
             if (!session) {
-              if (isPaperless(targetUrl)) Linking.openURL(targetUrl).catch(() => Alert.alert('Unable to open the link.'));
+              if (credit || isPaperless(targetUrl)) Linking.openURL(targetUrl).catch(() => Alert.alert('Unable to open the link.'));
               return;
             }
-            if (/^https:\/\/(docs\.google\.com|forms\.gle)\//.test(targetUrl))
+            if (credit || /^https:\/\/(docs\.google\.com|forms\.gle)\//.test(targetUrl))
               Linking.openURL(targetUrl).catch(() => Alert.alert('Unable to open the link.'));
             else if (isPaperless(targetUrl))
               web.current?.injectJavaScript('location.assign(' + JSON.stringify(targetUrl) + ');true;');
