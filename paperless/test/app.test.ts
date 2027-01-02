@@ -332,6 +332,14 @@ describe("build", () => {
     const current = await Bun.file(new URL("../src/generated/assets.ts", import.meta.url)).text();
     expect(current === (await renderAssets())).toBe(true);
   });
+
+  test("pages get minified files with only the wording they show", async () => {
+    const { ASSETS } = await import("../src/generated/assets.ts");
+    expect(ASSETS["styles.css"]!.body).not.toContain("/*");
+    expect(ASSETS["login.js"]!.body).toContain("signIn.failed");
+    expect(ASSETS["login.js"]!.body).not.toContain("stock.opening");
+    for (const { body } of Object.values(ASSETS)) expect(body).not.toContain("sourceMappingURL");
+  });
 });
 
 describe("claude.ai connector: OAuth + MCP", () => {
