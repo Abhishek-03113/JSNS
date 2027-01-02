@@ -45,6 +45,7 @@
 .setting > summary::after { content: "+"; width: 16px; text-align: center; font-size: 18px; color: var(--text-secondary); }
 .setting[open] > summary::after { content: "–"; }
 .setting > summary b { display: block; font-weight: 600; }
+.panel.setting > summary { border-radius: var(--radius-xl); }
 .setting-link { display: flex; align-items: center; gap: 16px; min-height: 64px; padding: 8px 20px; border-top: 1px solid var(--border-subtle); color: var(--text-primary); text-decoration: none; }
 .setting-link:hover { background: var(--surface-hover); }
 .setting-link b { font-weight: 600; }

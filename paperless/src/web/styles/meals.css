@@ -45,6 +45,7 @@
 .dish-items .check input { width: 20px; height: 20px; }
 
 /* Stock: the entry form, this month's entries, then the register */
+.class-tabs .tab { color: var(--text-primary); font-size: var(--text-md); font-weight: 700; }
 .stock-form { display: flex; flex-direction: column; gap: 20px; }
 .stock-what { display: flex; flex-wrap: wrap; gap: 16px; }
 .stock-what .field { width: 280px; max-width: 100%; }

@@ -1,4 +1,4 @@
-/* The month's stock: a form to add what came or went, the entries made, and the register they add up to. */
+/* The month's stock: a form, opened when needed, to add what came or went, the entries made, and the register they add up to. */
 import { CLASS_GROUP_KEYS, type ClassGroupKey } from "../../school/attendance.ts";
 import { firstDateOf, formatDate, lastDateOf, today } from "../../school/calendar.ts";
 import type { MessageKey } from "../../school/i18n.ts";
@@ -12,7 +12,7 @@ import { datePicker } from "../ui/datePicker.ts";
 import { confirmDialog } from "../ui/dialog.ts";
 import { box, el, nest, row, show } from "../ui/dom.ts";
 import { field, numberInput, selectInput } from "../ui/field.ts";
-import { panel, sectionTitle, tabs } from "../ui/layout.ts";
+import { sectionTitle, tabs } from "../ui/layout.ts";
 import { run } from "../ui/save.ts";
 import { table } from "../ui/table.ts";
 import { mealsHead } from "./mealsHead.ts";
@@ -47,8 +47,10 @@ export const stock: Section = async (page, host) => {
   const offered = inUse.length ? inUse : CLASS_GROUP_KEYS;
   const group = shown.group && offered.includes(shown.group) ? shown.group : offered[0]!;
   const groups = tabs(t("attendance.group"), offered.map((key) => ({ key, label: t(`attendance.${key}`) })), group, (key) => page.look({ group: key as ClassGroupKey }));
+  groups.classList.add("class-tabs");
+  const hasTabs = offered.length > 1;
   const body = box("workspace");
-  nest(host, mealsHead(page, "stock"), offered.length > 1 && groups, body);
+  nest(host, mealsHead(page, "stock"), hasTabs ? groups : sectionTitle(t(`attendance.${group}`)), body);
   new StockPage(page, account, group, body).draw();
 };
 
@@ -62,6 +64,8 @@ class StockPage {
   /** Something is known about the stock: an entry, or a balance from the month before. */
   private readonly isStarted: boolean;
   private entry: Entry;
+  /** The form is showing. It starts that way only when something in it isn't saved. */
+  private isOpen: boolean;
 
   constructor(
     private readonly page: SchoolPage,
@@ -77,7 +81,8 @@ class StockPage {
     this.isStarted = this.entries.length > 0 || Object.values(this.figures.opening).some(Boolean);
     const draft = drafts.get(this.draftKey);
     // A draft of an entry that has been removed has nothing left to change.
-    this.entry = draft && (draft.isNew || this.isSaved(draft)) ? draft : this.fresh();
+    this.isOpen = draft !== null && (draft.isNew || this.isSaved(draft));
+    this.entry = this.isOpen ? draft! : this.fresh();
   }
   private isSaved = (entry: Entry) => this.entries.some(({ id }) => id === entry.id);
 
@@ -122,8 +127,15 @@ class StockPage {
     const { page } = this;
     const register = stockRegister(page, this.figures, this.isStarted);
     const form = this.form(() => register.update({ id: this.entry.id, kind: this.entry.kind, quantityOf: (item) => quantityOf(this.entry, item) }));
-    const adding = panel(page.t("stock.title"), form);
-    show(this.body, adding, this.entryList(), sectionTitle(page.t(`attendance.${this.group}`)), ...register.elements);
+    show(this.body, this.formPanel(form), this.entryList(), ...register.elements);
+  }
+
+  private formPanel(form: HTMLFormElement): HTMLElement {
+    const { t } = this.page;
+    const part = nest(el("details", "panel setting"), nest(el("summary"), el("b", "grow", t("stock.enter"))), box("setting-body", sectionTitle(t("stock.title")), form));
+    part.open = this.isOpen;
+    part.ontoggle = () => (this.isOpen = part.open);
+    return part;
   }
 
   private form(onChange: () => void): HTMLFormElement {
@@ -161,7 +173,10 @@ class StockPage {
       };
       return field(t(`food.${item}`), numberInput(entry.quantities[item] ?? "", type, { key: `stock ${item}` }));
     });
-    const cancel = isSaved && button(t("action.cancel"), () => this.edit(this.fresh()));
+    const cancel = isSaved && button(t("action.cancel"), () => {
+      this.isOpen = false;
+      this.edit(this.fresh());
+    });
     nest(form, box("stock-what", field(t("stock.kind"), kind), date), box("stock-boxes", ...boxes), row(submit, cancel));
 
     // Enter goes to the next box instead of sending a half-filled form.
@@ -191,6 +206,7 @@ class StockPage {
       const name = `${formatDate(entry.date)}, ${kind}`;
       const items = FOOD_ITEMS.filter((item) => entry.quantities[item]).map((item) => `${t(`food.${item}`)} ${entry.quantities[item]}`).join(", ");
       const edit = button(t("action.edit"), () => {
+        this.isOpen = true;
         this.edit(load(entry));
         this.body.querySelector(".stock-form")?.scrollIntoView({ block: "center" });
       }, { variant: "link", describe: `${t("action.edit")}, ${name}` });

@@ -24,6 +24,7 @@ export const meals = {
   "menu.earlierStay": ["Earlier months stay as they are.", "आधीचे महिने तसेच राहतील."],
   "menu.save": ["Save menu", "Save menu"],
   "menu.monthSoFar": ["This month so far", "या महिन्यात आतापर्यंत"],
+  "stock.enter": ["Enter details", "Enter details"],
   "stock.title": ["Stock received (kg)", "प्राप्त माल (कि.ग्रॅ.)"],
   "stock.kind": ["Details", "तपशील"],
   "stock.item": ["Item", "माल"],
