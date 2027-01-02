@@ -81,10 +81,10 @@ export const menu: Section = async (page, host) => {
   const missing = CLASS_GROUP_KEYS.reduce((sum, group) => sum + view.missingEntries[group], 0);
   const { t, language } = page;
   const editor = new MenuEditor(page, view.account.norms, (editor) => [
-    box("split", box("side", patternChoice(editor)), box("main", headRow(sectionTitle(t("menu.select")), linkTo(t("menu.manage"), "/school/menus")), selectedMenus(editor))),
     headRow(sectionTitle(monthLabel(language, page.shown.month)), hint(t("menu.dayHint"))),
     calendar(editor, view.account),
     ...monthSoFar(page, view.account),
+    box("split", box("side", patternChoice(editor)), box("main", headRow(sectionTitle(t("menu.select")), linkTo(t("menu.manage"), "/school/menus")), selectedMenus(editor))),
   ]);
   const warning = missing ? el("p", "warn-line", t("meals.attendanceHint", { count: missing })) : null;
   nest(host, mealsHead(page, "meals"), tipFor(page, "menu"), warning, editor.body);
