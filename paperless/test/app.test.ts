@@ -52,7 +52,7 @@ async function signIn(): Promise<string> {
   const consent = await fetch(start.headers.get("location")!, { redirect: "manual" });
   expect(consent.status).toBe(302);
   const cb = new URL(consent.headers.get("location")!);
-  const done = await app.fetch(new Request(BASE + cb.pathname + cb.search));
+  const done = await app.fetch(new Request(BASE + cb.pathname + cb.search, { headers: { cookie: start.headers.get("set-cookie")!.split(";")[0]! } }));
   expect(done.status).toBe(302);
   expect(done.headers.get("location")).toBe("/");
   const set = done.headers.get("set-cookie")!;
@@ -153,7 +153,7 @@ describe("sign-in gate", () => {
     const start = await call("GET", "/auth/google");
     const consent = await fetch(start.headers.get("location")!, { redirect: "manual" });
     const cb = new URL(consent.headers.get("location")!);
-    const done = await app.fetch(new Request(BASE + cb.pathname + cb.search));
+    const done = await app.fetch(new Request(BASE + cb.pathname + cb.search, { headers: { cookie: start.headers.get("set-cookie")!.split(";")[0]! } }));
     expect(done.headers.get("location")).toBe("/login?error=scope_missing");
     expect(done.headers.get("set-cookie")).toBeNull();
   });
@@ -516,7 +516,7 @@ describe("graceful errors", () => {
       const start = await call("GET", "/auth/google");
       const consent = await fetch(start.headers.get("location")!, { redirect: "manual" });
       const cb = new URL(consent.headers.get("location")!);
-      const done = await app.fetch(new Request(BASE + cb.pathname + cb.search));
+      const done = await app.fetch(new Request(BASE + cb.pathname + cb.search, { headers: { cookie: start.headers.get("set-cookie")!.split(";")[0]! } }));
       expect(done.status).toBe(302);
       expect(done.headers.get("location")).toBe("/login?error=database_unavailable");
     } finally {

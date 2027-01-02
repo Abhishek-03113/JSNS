@@ -188,6 +188,12 @@ registered in a Google Cloud project, and `scripts.run` additionally requires th
 that OAuth client to share the same Cloud project. So `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` are a
 one-time setup by whoever hosts the app; teachers never see them.
 
+## Security rules worth knowing
+
+- A Google sign-in only finishes in the browser that started it, through a ten-minute cookie.
+- On https both browser cookies start with `__Host-`, so neighbouring subdomains can't set them.
+- Pages may only load scripts from this site (`contentSecurityPolicy` in `src/http.ts`). A new outside script, font or image host must be added there.
+
 ## API
 
 **Not released yet.** API tokens are off: none can be made, ones made earlier are refused, and the Connectors page hides

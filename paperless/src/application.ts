@@ -1,22 +1,31 @@
 import { ASSETS } from "./assets.ts";
 import type { Config } from "./config.ts";
 import { GOOGLE_SCOPES } from "./config.ts";
-import { pkceChallenge, randomToken, Sealer } from "./crypto.ts";
+import { pkceChallenge, randomToken, Sealer, sha256 } from "./crypto.ts";
 import { Store, type ApiToken, type FormRecord, type FormStatus, type User } from "./db.ts";
 import { answerProviderFromEnv, type AnswerProvider } from "./answers.ts";
 import { AppError, busyError } from "./errors.ts";
 import { AppsScriptClient } from "./google/appsScript.ts";
 import { authorizeUrl, exchangeCode, exchangeMobileCode, fetchProfile, missingScopes, revoke, TokenService } from "./google/oauth.ts";
-import { cookie, errorResponse, isDatabaseUnavailable, json, parseCookies, readJson, redirect, Router } from "./http.ts";
+import { cookie, errorResponse, isDatabaseUnavailable, json, parseCookies, readJson, redirect, Router, secureHeaders } from "./http.ts";
 import { PAGES, statusPage, wantsHtml } from "./web/errorPage.ts";
 import { handleMcp } from "./mcp.ts";
 import { registerOAuthRoutes, resourceMetadataUrl } from "./oauthServer.ts";
 import { registerSchoolRoutes } from "./school/routes.ts";
 import { FailureLimit } from "./failureLimit.ts";
+import { ownPath } from "./returnTo.ts";
 import { SchoolStore } from "./school/store.ts";
 import { buildScript, questionCount, unansweredCount, validatePayload, type FormPayload } from "./mcq/script.ts";
 
-const SESSION_COOKIE = "fb_session";
+const isHttps = (cfg: Config) => cfg.baseUrl.startsWith("https:");
+/** Browsers let no other site, not even one on a neighbouring subdomain, set a cookie that starts with __Host-. It needs https. */
+const hostCookie = (cfg: Config, name: string) => (isHttps(cfg) ? "__Host-" : "") + name;
+const sessionCookie = (cfg: Config) => hostCookie(cfg, "fb_session");
+const signInCookie = (cfg: Config) => hostCookie(cfg, "paperless_signin");
+const SIGN_IN_SECONDS = 600;
+/** Ties a sign-in to the browser it was started in, so nobody can be signed in to someone else's account by a link. */
+const stateFor = (browser: string, nonce: string) => `${nonce}.${sha256(`${browser}:${nonce}`)}`;
+const isStateOf = (browser: string | undefined, state: string) => !!browser && stateFor(browser, state.split(".")[0]!) === state;
 const MOBILE_COOKIE = "__Host-paperless_mobile";
 // A web session is 43 base64url characters and may start with the same prefix.
 const isMobileSession = (token: string) => /^fbm_[A-Za-z0-9_-]{43}$/.test(token);
@@ -92,10 +101,6 @@ function requireAuth(ctx: Ctx, opts: { sessionOnly?: boolean } = {}): User {
   if (ctx.auth.via === "oauth") throw new AppError(403, "wrong_endpoint", "Connector tokens only work on the MCP endpoint (/mcp).");
   if (opts.sessionOnly && ctx.auth.via !== "session") throw new AppError(403, "session_required", "This action needs a signed-in browser session.");
   return ctx.auth.user;
-}
-
-function safeReturnTo(v: string | null): string {
-  return v && v.startsWith("/") && !v.startsWith("//") ? v : "/";
 }
 
 /**
@@ -204,10 +209,14 @@ function buildRouter(cfg: Config) {
   // Google OAuth (authorization code + PKCE)
   r.on("GET", "/auth/google", async (req, _p, ctx) => {
     const url = new URL(req.url);
-    const state = randomToken(24);
+    // Kept when there is one, so that signing in from two tabs works.
+    const browser = parseCookies(req)[signInCookie(ctx.cfg)] || randomToken(32);
+    const state = stateFor(browser, randomToken(24));
     const verifier = randomToken(48);
-    await ctx.store.putOAuthState(state, verifier, safeReturnTo(url.searchParams.get("return_to")));
-    return redirect(authorizeUrl(ctx.cfg, state, pkceChallenge(verifier), url.searchParams.get("login_hint") || undefined));
+    await ctx.store.putOAuthState(state, verifier, ownPath(url.searchParams.get("return_to")) ?? "/");
+    return redirect(authorizeUrl(ctx.cfg, state, pkceChallenge(verifier), url.searchParams.get("login_hint") || undefined), {
+      "set-cookie": cookie(signInCookie(ctx.cfg), browser, { secure: isHttps(ctx.cfg), maxAge: SIGN_IN_SECONDS }),
+    });
   });
 
   r.on("GET", "/auth/google/callback", async (req, _p, ctx) => {
@@ -215,9 +224,11 @@ function buildRouter(cfg: Config) {
     const fail = (code: string) => redirect("/login?error=" + encodeURIComponent(code));
     if (url.searchParams.get("error")) return fail(url.searchParams.get("error") === "access_denied" ? "access_denied" : "google_error");
     const code = url.searchParams.get("code");
+    const state = url.searchParams.get("state") || "";
+    if (!isStateOf(parseCookies(req)[signInCookie(ctx.cfg)], state)) return fail("state_mismatch");
     let st: { verifier: string; return_to: string } | null;
     try {
-      st = await ctx.store.takeOAuthState(url.searchParams.get("state") || "");
+      st = await ctx.store.takeOAuthState(state);
     } catch (e) {
       console.error("Sign-in state lookup failed:", e);
       return fail(isDatabaseUnavailable(e) ? "database_unavailable" : "server_error");
@@ -238,7 +249,7 @@ function buildRouter(cfg: Config) {
       if (missingScopes(tokens.scope || "").length) return fail("scope_missing");
       const s = await ctx.store.createSession(user.id, ctx.cfg.sessionDays);
       return redirect(st.return_to, {
-        "set-cookie": cookie(SESSION_COOKIE, s.token, { secure: ctx.cfg.baseUrl.startsWith("https:"), maxAge: ctx.cfg.sessionDays * 86400 }),
+        "set-cookie": cookie(sessionCookie(ctx.cfg), s.token, { secure: isHttps(ctx.cfg), maxAge: ctx.cfg.sessionDays * 86400 }),
       });
     } catch (e) {
       console.error("Sign-in failed after Google returned:", e);
@@ -250,7 +261,7 @@ function buildRouter(cfg: Config) {
     if (ctx.sessionToken) await ctx.store.deleteSession(ctx.sessionToken);
     return new Response(null, {
       status: 204,
-      headers: { "set-cookie": cookie(ctx.auth?.via === "mobile" ? MOBILE_COOKIE : SESSION_COOKIE, "", { secure: ctx.cfg.baseUrl.startsWith("https:"), maxAge: 0 }) },
+      headers: { "set-cookie": cookie(ctx.auth?.via === "mobile" ? MOBILE_COOKIE : sessionCookie(ctx.cfg), "", { secure: isHttps(ctx.cfg), maxAge: 0 }) },
     });
   });
 
@@ -342,7 +353,7 @@ function buildRouter(cfg: Config) {
     const f = await ownForm(ctx, user, p.id!);
     const name = f.title.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 60) || "form";
     return new Response(f.script_source, {
-      headers: { "content-type": "text/javascript; charset=utf-8", "content-disposition": `inline; filename="${name}.gs"` },
+      headers: { "content-type": "text/plain; charset=utf-8", "content-disposition": `inline; filename="${name}.gs"` },
     });
   });
 
@@ -476,8 +487,10 @@ export async function createApp(cfg: Config, deps: { store?: Store } = {}): Prom
     };
   }
 
+  const answer = async (req: Request) => secureHeaders(await respond(req), isHttps(cfg));
+
   let working = 0;
-  async function answer(req: Request): Promise<Response> {
+  async function respond(req: Request): Promise<Response> {
     const path = new URL(req.url).pathname;
     // These come from memory.
     if (path.startsWith("/assets/")) return handle(req, {});
@@ -546,7 +559,7 @@ export async function createApp(cfg: Config, deps: { store?: Store } = {}): Prom
         // The native shell installs a host-only session cookie. It shares the web UI and
         // CSRF checks, but must never acquire browser-only or connector privileges.
         const mobile = isMobileSession(cookies[MOBILE_COOKIE] || "");
-        sessionToken = mobile ? cookies[MOBILE_COOKIE]! : cookies[SESSION_COOKIE] || null;
+        sessionToken = mobile ? cookies[MOBILE_COOKIE]! : cookies[sessionCookie(cfg)] || null;
         if (!mobile && sessionToken && isMobileSession(sessionToken)) sessionToken = null;
         // Static files never need to know who is asking: skip the session lookup (a database trip).
         const needsUser = !path.startsWith("/assets/") && path !== "/healthz";
