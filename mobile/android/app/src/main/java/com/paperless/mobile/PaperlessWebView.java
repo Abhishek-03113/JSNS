@@ -10,6 +10,8 @@ import java.util.List;
 /** Decide synchronously on Android. The stock JS navigation callback can time out and allow a load. */
 public final class PaperlessWebView extends RNCWebViewPackage {
     static final String ORIGIN = "https://paperless.abhiabhi.xyz";
+    /** How Android reports the bundled pages, which load as inline HTML through loadDataWithBaseURL. */
+    private static final String INLINE_PAGE = "data:text/html;charset=utf-8;base64,";
 
     private static boolean allowed(String url) {
         return "about:blank".equals(url) || "https://paperless.invalid/".equals(url)
@@ -26,7 +28,8 @@ public final class PaperlessWebView extends RNCWebViewPackage {
 
                     // POST navigations can skip shouldOverrideUrlLoading.
                     @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                        if (request.isForMainFrame() && !allowed(request.getUrl().toString()))
+                        String url = request.getUrl().toString();
+                        if (request.isForMainFrame() && !INLINE_PAGE.equals(url) && !allowed(url))
                             return new WebResourceResponse("text/plain", "UTF-8", null);
                         return super.shouldInterceptRequest(view, request);
                     }
