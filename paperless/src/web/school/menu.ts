@@ -15,6 +15,7 @@ import { openDayDialog } from "./dayDish.ts";
 import { mealsHead, MENU_LETTERS } from "./mealsHead.ts";
 import { MenuPlan, PATTERNS, type Pattern } from "./menuPlan.ts";
 import type { Section, SchoolPage } from "./page.ts";
+import { pendingDays } from "./pendingDays.ts";
 import { endTip, tipFor } from "./tip.ts";
 
 const MONDAY_TO_SATURDAY = [1, 2, 3, 4, 5, 6];
@@ -86,8 +87,7 @@ export const menu: Section = async (page, host) => {
     ...monthSoFar(page, view.account),
     box("split", box("side", patternChoice(editor)), box("main", headRow(sectionTitle(t("menu.select")), linkTo(t("menu.manage"), "/school/menus")), selectedMenus(editor))),
   ]);
-  const warning = missing ? el("p", "warn-line", t("meals.attendanceHint", { count: missing })) : null;
-  nest(host, mealsHead(page, "meals"), tipFor(page, "menu"), warning, editor.body);
+  nest(host, mealsHead(page, "meals"), tipFor(page, "menu"), missing > 0 && (await pendingDays(page)), editor.body);
 };
 
 /** Where the menus are made. */
