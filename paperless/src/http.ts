@@ -24,6 +24,9 @@ export function isDatabaseUnavailable(e: unknown): boolean {
 /** A change that waited too long for another one to the same school, or a query stopped for taking too long. */
 export const isDatabaseBusy = (e: unknown) => ["55P03", "57014"].includes(String((e as { errno?: string } | null)?.errno));
 
+/** Text Postgres can't store: a NUL character. */
+const isUnstorableText = (e: unknown) => ["22021", "22P05"].includes(String((e as { errno?: string } | null)?.errno));
+
 /** JSON error for programs (API, MCP, OAuth). Pages use the HTML versions in web/errorPage.ts. */
 export function errorResponse(e: unknown): Response {
   if (isDatabaseBusy(e)) {
@@ -33,6 +36,7 @@ export function errorResponse(e: unknown): Response {
   if (e instanceof AppError) {
     return json({ error: { code: e.code, message: e.message, ...(e.details ? { details: e.details } : {}) } }, e.status, e.status === 503 ? { "retry-after": "2" } : e.status === 429 ? { "retry-after": "60" } : {});
   }
+  if (isUnstorableText(e)) return errorResponse(new AppError(400, "invalid_text", "The text has a character that can't be saved."));
   if (isDatabaseUnavailable(e)) {
     console.error("Database unavailable:", e);
     return json({ error: { code: "database_unavailable", message: "The database couldn't be reached. Nothing was changed; try again in a moment." } }, 503, { "retry-after": "5" });
@@ -45,13 +49,24 @@ export function redirect(location: string, headers: Record<string, string> = {},
   return new Response(null, { status, headers: { location, "cache-control": "no-store", ...headers } });
 }
 
+/** null when it isn't valid percent-encoding. */
+function decode(text: string): string | null {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return null;
+  }
+}
+
 export function parseCookies(req: Request): Record<string, string> {
   const out: Record<string, string> = {};
   for (const part of (req.headers.get("cookie") || "").split(";")) {
     const i = part.indexOf("=");
     if (i < 0) continue;
     const k = part.slice(0, i).trim();
-    if (k) out[k] = decodeURIComponent(part.slice(i + 1).trim());
+    // Other sites on the same domain can set cookies here, so one we can't read is left out.
+    const value = decode(part.slice(i + 1).trim());
+    if (k && value !== null) out[k] = value;
   }
   return out;
 }
@@ -82,6 +97,32 @@ export async function readJson<T = Record<string, unknown>>(req: Request): Promi
   } catch {
     throw new AppError(400, "invalid_json", "Request body is not valid JSON.");
   }
+}
+
+/** Scripts come only from this site. Styles may be inline: the error page carries its own. */
+export const contentSecurityPolicy = (formAction = "'self'") =>
+  [
+    "default-src 'none'",
+    "script-src 'self'",
+    "connect-src 'self'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src https://fonts.gstatic.com",
+    "img-src 'self' data: https://*.googleusercontent.com",
+    `form-action ${formAction}`,
+    "base-uri 'none'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+
+/** Adds the headers every answer carries. A page that needs its own policy keeps it. */
+export function secureHeaders(response: Response, isHttps: boolean): Response {
+  const { headers } = response;
+  headers.set("x-content-type-options", "nosniff");
+  headers.set("x-frame-options", "DENY");
+  headers.set("referrer-policy", "same-origin");
+  headers.set("permissions-policy", "camera=(), microphone=(), geolocation=()");
+  if (isHttps) headers.set("strict-transport-security", "max-age=63072000");
+  if (headers.get("content-type")?.startsWith("text/html") && !headers.has("content-security-policy")) headers.set("content-security-policy", contentSecurityPolicy());
+  return response;
 }
 
 export type Handler<C> = (req: Request, params: Record<string, string>, ctx: C) => Promise<Response> | Response;
@@ -122,7 +163,11 @@ export class Router<C> {
         continue;
       }
       const params: Record<string, string> = {};
-      r.keys.forEach((k, i) => (params[k] = decodeURIComponent(m[i + 1]!)));
+      for (const [i, key] of r.keys.entries()) {
+        const value = decode(m[i + 1]!);
+        if (value === null) return null;
+        params[key] = value;
+      }
       return { pattern: r.pattern, handler: r.handler, params };
     }
     return allowed.length ? { allowed } : null;

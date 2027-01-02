@@ -14,6 +14,7 @@ import { changeDay, changeNorms, loadAttendance, loadMeals, markAttendance } fro
 import type { SchoolRecords } from "./store.ts";
 
 const MAX_RANGE_DAYS = 400;
+const parsePosition = (value: string | null) => (Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : null);
 
 const parsePeriod: Record<ReportPeriod, (value: string | null) => string> = {
   date: (value) => parseDate(value),
@@ -95,7 +96,7 @@ export function registerSchoolRoutes(router: Router<Ctx>, requireUser: (ctx: Ctx
   write("PUT", "/meals/stock/:id", ({ records, body, params }) => records.updateStockEntry(parseId(params.id), parseStockEntry(body)));
   write("DELETE", "/meals/stock/:id", ({ records, params }) => records.removeStockEntry(parseId(params.id)));
 
-  read("/activity", async ({ records, query }) => ({ entries: await records.auditLog(Number(query.get("before")) || null) }));
+  read("/activity", async ({ records, query }) => ({ entries: await records.auditLog(parsePosition(query.get("before"))) }));
 
   read("/reports", async () => ({ reports: Object.entries(REPORTS).map(([name, { title, category, period }]): ReportListing => ({ name, title, category, period })) }));
   read("/reports/:name", async ({ records, params, query }) => {

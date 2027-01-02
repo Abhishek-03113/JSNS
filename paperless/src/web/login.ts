@@ -1,5 +1,6 @@
 /* Landing page: the language, the blackboard to try, why a sign-in failed, and where to go afterwards. */
 import { hasMessage, LANGUAGES, translator, type Language, type Translate } from "../school/i18n.ts";
+import { ownPath } from "../returnTo.ts";
 import { showLanguage, storedLanguage, storeLanguage } from "./lib/language.ts";
 import { iconButton } from "./ui/button.ts";
 import { $, box, el, setFigure } from "./ui/dom.ts";
@@ -81,6 +82,5 @@ for (const language of LANGUAGES) {
 draw(storedLanguage());
 phone.addEventListener("change", drawBoard);
 
-const asked = params.get("return_to");
-const returnTo = asked?.startsWith("/") && !asked.startsWith("//") ? asked : "/school";
+const returnTo = ownPath(params.get("return_to")) ?? "/school";
 for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-sign-in]")) link.href = "/auth/google?return_to=" + encodeURIComponent(returnTo);

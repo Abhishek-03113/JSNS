@@ -1,7 +1,7 @@
 import { createApp, type App } from "./application.ts";
 import { APP_NAME } from "./brand.ts";
 import { loadConfig, type Config } from "./config.ts";
-import { isDatabaseUnavailable } from "./http.ts";
+import { isDatabaseUnavailable, secureHeaders } from "./http.ts";
 import { PAGES, wantsHtml } from "./web/errorPage.ts";
 
 /**
@@ -63,11 +63,11 @@ function unavailable(req: Request, kind: "not_configured" | "database_unavailabl
 }
 
 async function handle(req: Request): Promise<Response> {
-  if (!cfg) return unavailable(req, "not_configured");
+  if (!cfg) return secureHeaders(unavailable(req, "not_configured"), false);
   try {
     return await (await start()).fetch(req);
   } catch (e) {
-    return unavailable(req, isDatabaseUnavailable(e) ? "database_unavailable" : "starting_failed");
+    return secureHeaders(unavailable(req, isDatabaseUnavailable(e) ? "database_unavailable" : "starting_failed"), cfg.baseUrl.startsWith("https:"));
   }
 }
 
