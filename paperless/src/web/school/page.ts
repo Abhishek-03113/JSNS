@@ -163,19 +163,6 @@ export function table(columns: Column[], rows: { cells: Cell[]; isTotal?: boolea
 
 export const chip = (text: string, tone: "" | "warn" | "done" = "") => el("span", "chip " + tone, text);
 
-/** What the three looks of a value mean. */
-export function valueKey(t: Translate): HTMLElement {
-  const key = el("div", "key");
-  const entry = (sample: HTMLElement, message: MessageKey) => {
-    sample.setAttribute("aria-hidden", "true");
-    const item = el("span");
-    item.append(sample, t(message));
-    return item;
-  };
-  key.append(entry(el("i"), "key.fill"), entry(el("b", undefined, "24"), "key.auto"), entry(el("i", "ready"), "key.ready"));
-  return key;
-}
-
 /** What the weekly menus are called. */
 export const MENU_LETTERS: Record<Language, string[]> = { en: ["A", "B", "C", "D", "E", "F"], mr: ["अ", "ब", "क", "ड", "इ", "फ"] };
 
@@ -200,7 +187,7 @@ export function mealsHead(page: SchoolPage, current: keyof typeof MEAL_PAGES): H
   const head = el("div", "page-head");
   const title = el("div", "row");
   title.append(el("h1", "page-title", t("shell.meals")), tabs, month);
-  head.append(title, valueKey(t));
+  head.append(title);
   return head;
 }
 

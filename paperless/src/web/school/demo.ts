@@ -11,6 +11,7 @@ import { reportContext, type ReportListing } from "../../school/reports/definiti
 import { changeDay, changeNorms, loadAttendance, loadMeals, markAttendance } from "../../school/service.ts";
 import type { ClassRecord, DayChange, NormsRecord, School, SchoolRecords, StaffRecord, StockRecord } from "../../school/store.ts";
 import { el, toast } from "../lib/ui.ts";
+import { amounts } from "./amounts.ts";
 import { menu } from "./menu.ts";
 import { makePage, showing, type SchoolPage, type Section } from "./page.ts";
 import { recipes } from "./recipes.ts";
@@ -19,7 +20,7 @@ import { settings } from "./settings.ts";
 import { stock } from "./stock.ts";
 import { today } from "./today.ts";
 
-const SECTIONS = { today, meals: menu, recipes, stock, reports, school: settings(null) } satisfies Record<string, Section>;
+const SECTIONS = { today, meals: menu, recipes, stock, amounts, reports, school: settings(null) } satisfies Record<string, Section>;
 export type DemoSection = keyof typeof SECTIONS;
 
 const ENROLLED = [24, 31, 28, 26];
@@ -162,7 +163,7 @@ export function startDemo(screen: HTMLElement, language: Language, isTodayMarked
     const next = el("div", "workspace");
     await SECTIONS[current](page, next);
     view.replaceChildren(...next.childNodes);
-    const nav = current === "stock" || current === "recipes" ? "meals" : current;
+    const nav = ["recipes", "stock", "amounts"].includes(current) ? "meals" : current;
     for (const link of header.querySelectorAll<HTMLElement>("[data-nav]")) {
       if (link.dataset.nav === nav) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");

@@ -87,9 +87,6 @@ const MESSAGES = {
   "state.filled": ["{count} of {total} filled", "{total} पैकी {count} भरले"],
   "state.classesMissing": ["{count} class entries missing", "{count} वर्गनोंदी राहिल्या"],
 
-  "key.fill": ["You fill", "तुम्ही भरायचे"],
-  "key.auto": ["Worked out, no typing", "आपोआप निघते"],
-  "key.ready": ["Ready-made, change if needed", "आधीच भरलेले, गरज असल्यास बदला"],
   "key.readyTag": ["Ready-made", "आधीच भरलेले"],
   "key.changedTag": ["Changed by you", "तुम्ही बदललेले"],
   "setup.step": ["Step {step} of 4", "Step {step} / 4"],
@@ -226,8 +223,6 @@ const MESSAGES = {
   "stock.dateOf": ["Date: {kind}", "दिनांक: {kind}"],
   "stock.cooked": ["Cooked", "वापर"],
   "stock.leaveEmpty": ["Leave a box empty if there was none.", "नसेल तर चौकट रिकामी ठेवा."],
-  "stock.showRest": ["Show all items ({count} more)", "Show all ({count})"],
-  "stock.hideRest": ["Show fewer items", "Show less"],
 
   "recipes.hint": ["Everything your school cooks. Grams are per child: classes 1–5 / 6–8.", "शाळेत शिजवले जाणारे सर्व मेनू. प्रति विद्यार्थी ग्रॅम: इयत्ता १ ते ५ / ६ ते ८."],
   "recipes.new": ["New dish", "नवीन मेनू"],

@@ -281,11 +281,6 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; margin: 0; }
 /* Three kinds of value: a white box is for the user to fill, plain text is worked out, grey comes filled. */
 .input.ready, select.input.ready { background: var(--card); border: 1px solid #d2d2cc; }
 .input.ready:hover { border-color: var(--edge); }
-.key { display: flex; flex-wrap: wrap; gap: 4px 20px; color: var(--ink-3); font-size: 13px; }
-.key span { display: inline-flex; align-items: center; gap: 8px; }
-.key i { width: 28px; height: 20px; border: 1.5px solid var(--edge); border-radius: 5px; background: #fff; }
-.key i.ready { border: 1px solid #d2d2cc; background: var(--card); }
-.key b { color: var(--ink); font-weight: 600; }
 
 .split { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
 .split > .main { flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }

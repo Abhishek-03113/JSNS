@@ -3,7 +3,7 @@ import { CLASS_GROUP_KEYS, type ClassGroupKey } from "../../school/attendance.ts
 import { firstDateOf, formatDate, lastDateOf, today } from "../../school/calendar.ts";
 import type { MessageKey } from "../../school/i18n.ts";
 import { roundNoise, type StockEntryKind } from "../../school/meals/accounts.ts";
-import { FOOD_ITEMS, SEASONINGS, type FoodItem, type Quantities } from "../../school/meals/norms.ts";
+import { FOOD_ITEMS, type FoodItem, type Quantities } from "../../school/meals/norms.ts";
 import type { MealView } from "../../school/service.ts";
 import type { StockRecord } from "../../school/store.ts";
 import { el } from "../lib/ui.ts";
@@ -25,7 +25,6 @@ interface Entry {
 /** Columns changed but not saved, by school, month and class group. */
 const drafts = new Map<string, Map<StockEntryKind, Entry>>();
 let chosenGroup: ClassGroupKey | null = null;
-let isShowingAll = false;
 
 const kilograms = (quantity: number) => quantity.toLocaleString("en-IN", { maximumFractionDigits: 3 });
 const asTyped = (quantities: Quantities): Entry["quantities"] => Object.fromEntries(FOOD_ITEMS.filter((item) => quantities[item]).map((item) => [item, String(quantities[item])]));
@@ -106,10 +105,6 @@ function groupStock(page: SchoolPage, account: MealView["account"], group: Class
     redraw();
   };
 
-  const planned = new Set(account.days.flatMap((day) => (day.dish ? Object.keys(account.norms.dishes.find((dish) => dish.name === day.dish)?.gramsPerChild[group] ?? {}) : [])));
-  const isMain = (item: FoodItem) => !(SEASONINGS as readonly FoodItem[]).includes(item) && (planned.has(item) || [...columns.values()].some((entry) => isTyped(entry, item)) || figures.closing[item] !== 0);
-  const rest = FOOD_ITEMS.filter((item) => !isMain(item));
-  const items = isShowingAll ? FOOD_ITEMS : FOOD_ITEMS.filter(isMain);
 
   const note = el("span", "hint", t("stock.leaveEmpty"));
   note.setAttribute("role", "status");
@@ -155,7 +150,7 @@ function groupStock(page: SchoolPage, account: MealView["account"], group: Class
     both.append(input, el("small", "muted", `+ ${kilograms(earlier)}`));
     return both;
   };
-  const balances = new Map(items.map((item) => [item, el("b")]));
+  const balances = new Map(FOOD_ITEMS.map((item) => [item, el("b")]));
   const layout: (Column & { cell: (item: FoodItem) => Cell })[] = [
     { label: t("meals.item"), cell: (item) => t(`food.${item}`) },
     { label: t("stock.lastMonth"), isFill: isOpeningFilled, cell: (item) => (isOpeningFilled ? box("opening", item) : kilograms(figures.opening[item])) },
@@ -164,7 +159,7 @@ function groupStock(page: SchoolPage, account: MealView["account"], group: Class
     { label: t("meals.closing"), isNumber: true, cell: (item) => balances.get(item)! },
     { label: t("meals.requested"), isFill: true, cell: (item) => box("requested", item) },
   ];
-  const sheet = table(layout, items.map((item) => ({ cells: layout.map(({ cell }) => cell(item)) })));
+  const sheet = table(layout, FOOD_ITEMS.map((item) => ({ cells: layout.map(({ cell }) => cell(item)) })));
   sheet.classList.add("stock-sheet");
   // On phones every item is a card, so its boxes carry the column names.
   for (const row of sheet.querySelectorAll("tbody tr")) row.querySelectorAll("td").forEach((cell, i) => (cell.dataset.label = layout[i]!.label));
@@ -200,14 +195,6 @@ function groupStock(page: SchoolPage, account: MealView["account"], group: Class
   foot.append(save, note);
   const extras = el("div", "row");
   if (column("received").saved) extras.append(button(t("stock.another"), () => choose("received", blank())));
-  if (rest.length || isShowingAll) {
-    const more = button(isShowingAll ? t("stock.hideRest") : t("stock.showRest", { count: rest.length }), () => {
-      isShowingAll = !isShowingAll;
-      redraw();
-    });
-    more.dataset.key = "more";
-    extras.append(more);
-  }
 
   const intro = el("div", "field-head");
   intro.append(el("p", "hint", t(isOpeningFilled ? "stock.openingHint" : "stock.carriedHint")));
@@ -215,7 +202,7 @@ function groupStock(page: SchoolPage, account: MealView["account"], group: Class
   const content: HTMLElement[] = [intro];
   const short = entries.length || isCarried ? FOOD_ITEMS.filter((item) => figures.closing[item] < 0).map((item) => t(`food.${item}`)) : [];
   if (short.length) content.push(el("p", "warn-line", t("meals.shortage", { items: short.join(", ") })));
-  content.push(sheet, dates, extras, foot);
+  content.push(sheet, dates, ...(extras.childElementCount ? [extras] : []), foot);
   if (entries.length) content.push(entryList(page, entries, (entry) => {
     choose(entry.kind, load(entry));
     sheet.scrollIntoView({ block: "center" });

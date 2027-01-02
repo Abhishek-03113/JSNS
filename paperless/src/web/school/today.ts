@@ -8,7 +8,7 @@ import type { AttendanceView, MealView } from "../../school/service.ts";
 import type { ClassRecord } from "../../school/store.ts";
 import { el } from "../lib/ui.ts";
 import { dishSelect } from "./dish.ts";
-import { button, chip, classLabel, dateInput, disclosure, errorField, errorText, panel, run, table, valueKey, type SchoolPage, type Section } from "./page.ts";
+import { button, chip, classLabel, dateInput, disclosure, errorField, errorText, panel, run, table, type SchoolPage, type Section } from "./page.ts";
 
 /** How far back unfinished days are looked for. */
 const DAYS_BACK = 30;
@@ -54,7 +54,7 @@ export const today: Section = async (page, host) => {
   const title = el("div", "row");
   title.append(el("h1", "page-title", `${weekdayLabel(language, weekdayOf(date))}, ${dayLabel(language, date)}`), arrow(t("today.previous"), "‹", -1), next, picker);
   const head = el("div", "page-head");
-  head.append(title, valueKey(t));
+  head.append(title);
 
   const meal = mealPanel(page, day);
   const main = el("div", "main");
