@@ -8,6 +8,8 @@ const SHAPES = {
   back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>',
   forward: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
   close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M12 3v18"/></svg>',
+  minus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18"/></svg>',
   tick: '<svg class="tick" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="9"/><path d="M5 9.3l2.6 2.5L13 6.5"/></svg>',
   check: '<svg class="check-mark" viewBox="0 0 18 18" aria-hidden="true"><path d="M3.5 9.5l3.6 3.5L14.5 5"/></svg>',
 };

@@ -28,20 +28,7 @@
 .fo .tick { margin-left: auto; opacity: 1; }
 .formcard-foot { display: flex; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border-subtle); font: 400 13px/20px var(--font-mono); color: var(--text-accent); }
 .formcard-foot .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
-.to-end { margin-left: auto; align-self: center; }
-.hero-lede { margin: 0; max-width: 44ch; font-size: 17px; line-height: 26px; color: var(--text-secondary); }
 .hero-title:lang(mr) { font-size: 48px; line-height: 62px; letter-spacing: 0; }
-.landing { gap: 48px; }
-.landing .hero { min-height: 0; padding-block: 24px; }
-.landing .hero-visual { height: 530px; }
-.sheet-row { display: grid; grid-template-columns: 1fr 72px 72px; font-variant-numeric: tabular-nums; }
-.sheet-row span:not(:first-child) { text-align: right; }
-.sheet-sum { font-weight: 600; }
-.formcard-fact { display: flex; justify-content: space-between; gap: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.formcard-fact b { font-weight: 500; color: var(--text-primary); }
-.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 32px; padding-top: 32px; border-top: 1px solid var(--border-subtle); }
-.feature h2 { margin: 0 0 8px; font: 500 15px/20px var(--font-sans); }
-.feature p { margin: 0; color: var(--text-secondary); }
 @media (max-width: 960px) {
   .hero-title:lang(mr) { font-size: 34px; line-height: 46px; }
   .hero { grid-template-columns: minmax(0, 1fr); gap: 40px; min-height: 0; }

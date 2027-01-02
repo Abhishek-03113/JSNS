@@ -51,6 +51,7 @@ totals for classes 1–5, 6–8 and the school, and the mid-day meal (प्र�
 | `src/web/lib/` | Server calls, cached school data, unsaved drafts, the language and the paper reader |
 | `src/web/school/` | One file per school section. `src/web/school.ts` chooses the section from the address |
 | `src/web/quiz/` | Question cards shared by the New quiz and Forms pages |
+| `src/web/art/` | Drawings on the landing page. Write `{{art/name.svg}}` in a page to place one |
 | `src/web/styles/` | `index.css` lists them in order: `tokens.css` first, then one file per area |
 
 Rules worth knowing:

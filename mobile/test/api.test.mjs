@@ -10,6 +10,9 @@ test('login passes an action, never a server address', () => {
   const {html} = page('login');
   assert.doesNotMatch(html, /<input|localStorage.getItem\(['"]site/);
   assert.match(html, /postMessage\('sign-in'\)/);
+  assert.match(html, /postMessage\('preview:'\)/);
+  assert.match(html, /<body class="welcome in-app">/);
+  assert.doesNotMatch(html, /"\/assets\//);
 });
 
 test('navigation and saved sessions are restricted to the production origin', () => {

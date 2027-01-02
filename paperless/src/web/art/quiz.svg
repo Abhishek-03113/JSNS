@@ -1,0 +1,47 @@
+<svg class="art-quiz" viewBox="0 0 480 360" aria-hidden="true">
+<g transform="rotate(-5 110 190)">
+<path d="M22 40h142l38 38v262H22z" fill="#fff"/>
+<path d="M164 40v30a8 8 0 0 0 8 8h30z" fill="#c5d3e6"/>
+<rect x="38" y="56" width="70" height="28" rx="6" fill="#2452b8"/>
+<text x="73" y="76" text-anchor="middle" font-family="Anek Devanagari" font-weight="800" font-size="17" fill="#fff">DOCX</text>
+<g stroke-linecap="round">
+<path d="M46 112h118" stroke="#10233f" stroke-width="6"/>
+<path d="M58 129h44M132 129h38" stroke="#a9b6c8" stroke-width="5"/>
+<path d="M46 156h98" stroke="#10233f" stroke-width="6"/>
+<path d="M58 173h36M132 173h46" stroke="#a9b6c8" stroke-width="5"/>
+<path d="M46 200h124" stroke="#10233f" stroke-width="6"/>
+<path d="M58 217h48M132 217h34" stroke="#a9b6c8" stroke-width="5"/>
+<path d="M46 244h104" stroke="#10233f" stroke-width="6"/>
+<path d="M58 261h40M132 261h44" stroke="#a9b6c8" stroke-width="5"/>
+<path d="M46 288h110M46 306h82" stroke="#a9b6c8" stroke-width="5"/>
+</g>
+</g>
+<g transform="rotate(3 360 190)">
+<rect x="258" y="26" width="202" height="316" rx="12" fill="#fff"/>
+<path d="M258 38a12 12 0 0 1 12-12h178a12 12 0 0 1 12 12v42H258z" fill="#6b4bc1"/>
+<text x="276" y="60" font-family="Anek Devanagari" font-weight="700" font-size="19" fill="#fff">Google Form</text>
+<g>
+<path d="M282 106h116" stroke="#10233f" stroke-width="6" stroke-linecap="round"/>
+<circle cx="289" cy="126" r="5.5" fill="#fff" stroke="#8794a8" stroke-width="2"/>
+<path d="M304 126h70" stroke="#a9b6c8" stroke-width="5" stroke-linecap="round"/>
+<circle cx="289" cy="145" r="6.5" fill="#1b6b4a" stroke="#1b6b4a" stroke-width="2"/>
+<path d="M304 145h54" stroke="#1b6b4a" stroke-width="5" stroke-linecap="round"/>
+<circle cx="289" cy="164" r="5.5" fill="#fff" stroke="#8794a8" stroke-width="2"/>
+<path d="M304 164h82" stroke="#a9b6c8" stroke-width="5" stroke-linecap="round"/>
+<path d="M420 145l5 5 9-10" fill="none" stroke="#1b6b4a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M282 196h98" stroke="#10233f" stroke-width="6" stroke-linecap="round"/>
+<circle cx="289" cy="216" r="6.5" fill="#1b6b4a" stroke="#1b6b4a" stroke-width="2"/>
+<path d="M304 216h70" stroke="#1b6b4a" stroke-width="5" stroke-linecap="round"/>
+<circle cx="289" cy="235" r="5.5" fill="#fff" stroke="#8794a8" stroke-width="2"/>
+<path d="M304 235h54" stroke="#a9b6c8" stroke-width="5" stroke-linecap="round"/>
+<circle cx="289" cy="254" r="5.5" fill="#fff" stroke="#8794a8" stroke-width="2"/>
+<path d="M304 254h82" stroke="#a9b6c8" stroke-width="5" stroke-linecap="round"/>
+<path d="M420 216l5 5 9-10" fill="none" stroke="#1b6b4a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<rect x="276" y="284" width="166" height="40" rx="9" fill="#e3f1e8"/>
+<text x="290" y="310" font-family="Anek Devanagari" font-weight="700" font-size="18" fill="#1b6b4a" data-message="landing.marks">Marks</text>
+<text x="428" y="310" text-anchor="end" font-family="Anek Devanagari" font-weight="800" font-size="20" fill="#1b6b4a">18/20</text>
+</g>
+<circle cx="232" cy="186" r="30" fill="#ffc233"/>
+<path d="M218 186h26M234 175l11 11-11 11" fill="none" stroke="#10233f" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

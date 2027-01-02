@@ -6,7 +6,7 @@ The sign-in and offline quiz screens use the same generated assets from `paperle
 
 ## Try it
 
-Use an Android phone with current Android System WebView and Google Play services. **Try a quiz offline** opens the builder without an account. Choose **See an example**, paste text or pick a paper. This preview keeps work in memory only. Sign in before importing a paper you want to publish.
+Use an Android phone with current Android System WebView and Google Play services. **Try a quiz offline**, beside the question paper section of the first screen, opens the builder without an account. Choose **See an example**, paste text or pick a paper. This preview keeps work in memory only. Sign in before importing a paper you want to publish.
 
 Tap **Continue with Google**. The APK connects only to `https://paperless.abhiabhi.xyz` for sign-in and the dashboard. Google account selection and consent run through native Google Play services. Android handles document selection, downloads, the back button and opening external links.
 

@@ -1,4 +1,4 @@
-/** Header, sign-in page, actions and states used on every page. [English, Marathi] */
+/** Header, sign-in errors, actions and states used on every page. [English, Marathi] */
 export const shell = {
   "nav.dashboard": ["Today", "आज"],
   "nav.meals": ["Menu", "मेनू"],
@@ -25,18 +25,6 @@ export const shell = {
   "legal.privacy": ["Privacy", "गोपनीयता"],
   "legal.terms": ["Terms", "अटी"],
   "legal.delete": ["Delete account", "Delete account"],
-  "landing.title": ["Attendance, meal registers and quizzes in one place", "उपस्थिती, आहार नोंदवह्या आणि चाचण्या एकाच ठिकाणी"],
-  "landing.lede": ["Enter each class's attendance once. The mid-day meal registers and reports are worked out from it.", "प्रत्येक वर्गाची उपस्थिती एकदाच भरा. आहाराच्या नोंदवह्या व अहवाल त्यावरून तयार होतात."],
-  "landing.signIn": ["Continue with Google", "Continue with Google"],
-  "landing.cardFoot": ["Form B, ready to print", "प्रपत्र ब, छपाईसाठी तयार"],
-  "landing.attendanceTitle": ["Attendance by class", "वर्गनिहाय उपस्थिती"],
-  "landing.attendanceText": ["Present and absent for each class and section. Classes 1–5, 6–8 and school totals add up by themselves, and unmarked classes stand out.", "प्रत्येक वर्ग व तुकडीचे हजर आणि गैरहजर. इयत्ता १ ते ५, ६ ते ८ आणि शाळेची बेरीज आपोआप होते. नोंद राहिलेले वर्ग लगेच दिसतात."],
-  "landing.mealsTitle": ["Mid-day meal accounts", "शालेय पोषण आहाराचा हिशोब"],
-  "landing.mealsText": ["Daily use, stock and cost come from attendance and the menu. Balances carry into the next month.", "रोजचा वापर, साठा व खर्च उपस्थिती आणि मेनूवरून निघतो. शिल्लक पुढील महिन्यात आपोआप येते."],
-  "landing.reportsTitle": ["Reports to file", "सादर करण्याचे अहवाल"],
-  "landing.reportsText": ["Form B, the daily registers and attendance summaries as PDF or Excel, in Marathi or English.", "प्रपत्र ब, दैनंदिन नोंदवह्या व उपस्थिती गोषवारा PDF किंवा Excel मध्ये, मराठी किंवा इंग्रजीत."],
-  "landing.quizTitle": ["Quizzes from question papers", "प्रश्नपत्रिकेवरून चाचणी"],
-  "landing.quizText": ["Add a paper, check the answers and get a graded Google Form in your own Drive.", "प्रश्नपत्रिका जोडा, उत्तरे तपासा आणि तुमच्या Drive मध्ये गुणांसह Google Form मिळवा."],
   "signIn.access_denied": ["Sign-in was cancelled", "प्रवेश रद्द केला"],
   "signIn.scope_missing": ["Allow access to Google Forms to continue", "पुढे जाण्यासाठी Google Forms ची परवानगी द्या"],
   "signIn.not_allowed": ["This Google account isn't allowed here", "या Google खात्याला येथे परवानगी नाही"],

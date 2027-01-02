@@ -1,0 +1,57 @@
+/** The landing page, on the web and in the app. [English, Marathi] */
+export const landing = {
+  "landing.title": ["Make your school paperless", "तुमची शाळा पेपरलेस करा"],
+  "landing.subtitle": ["Mid-day meal registers without the paperwork", "पोषण आहार नोंदवह्यांचे काम आता सोपे"],
+  "landing.signIn": ["Continue with Google", "Continue with Google"],
+  "landing.free": ["Free for schools", "शाळांसाठी मोफत"],
+  "landing.crowd": ["A teacher with children raising their hands", "हात वर केलेली मुले आणि शिक्षिका"],
+
+  "landing.date": ["11 December 2026", "11 डिसेंबर 2026"],
+  "landing.roll": ["Roll", "पट"],
+  "landing.fewer": ["One fewer in class {class}", "एक कमी करा, इयत्ता {class}"],
+  "landing.more": ["One more in class {class}", "एक वाढवा, इयत्ता {class}"],
+  "landing.register": ["Daily meal register", "दैनिक आहार नोंदवही"],
+  "landing.served": ["Meals served", "एकूण ताटे"],
+  "landing.cost": ["Cost", "खर्च"],
+  "landing.riceLeft": ["Rice in stock", "तांदूळ शिल्लक"],
+
+  "landing.languages": ["Marathi and English", "मराठी आणि इंग्रजी"],
+  "landing.devices": ["Phone and computer", "फोन आणि संगणक"],
+  "landing.noNames": ["No student names", "विद्यार्थ्यांची नावे नाहीत"],
+  "landing.shared": ["Shared with your staff", "सर्व शिक्षकांसाठी एकत्र"],
+
+  "landing.mealsTitle": ["No more manual calculation", "हिशोबाची कटकट संपली"],
+  "landing.mealsText": ["Every dish, every day.", "प्रत्येक पदार्थ, रोज."],
+  "landing.dish": ["Moong dal khichdi", "मुगडाळ खिचडी"],
+  "landing.dishMeals": ["113 meals", "113 ताटे"],
+  "landing.oil": ["Oil", "तेल"],
+
+  "landing.stockTitle": ["Know your stock every day", "साठ्याची रोजची अचूक माहिती"],
+  "landing.stockText": ["Rice, dal, oil and spices.", "तांदूळ, डाळ, तेल आणि मसाले."],
+  "landing.dal": ["Dal", "डाळ"],
+  "landing.short": ["Short", "कमी"],
+
+  "landing.reportsTitle": ["Reports ready to submit", "अहवाल सादर करण्यासाठी तयार"],
+  "landing.reportsText": ["School formats in PDF and Excel.", "PDF आणि Excel मध्ये."],
+  "landing.riceRegister": ["Rice register", "तांदूळ नोंदवही"],
+  "landing.dailyAttendance": ["Daily attendance", "दैनिक उपस्थिती"],
+  "landing.annualAttendance": ["Annual attendance", "वार्षिक उपस्थिती"],
+  "landing.formB": ["Form B, December 2026", "प्रपत्र ब, डिसेंबर 2026"],
+  "landing.meals": ["Meals", "ताटे"],
+  "landing.riceKg": ["Rice kg", "तांदूळ"],
+  "landing.costRupees": ["Cost ₹", "खर्च ₹"],
+
+  "landing.quizTitle": ["Question papers into graded Google Forms", "प्रश्नपत्रिकेवरून गुणांसह Google Form"],
+  "landing.quizText": ["Straight from your Word file.", "थेट तुमच्या Word फाइलवरून."],
+  "landing.marks": ["Marks", "गुण"],
+
+  "landing.questions": ["Common questions", "नेहमीचे प्रश्न"],
+  "landing.askFree": ["Is it free?", "हे मोफत आहे का?"],
+  "landing.answerFree": ["Yes, at present. Schools will be told before that changes.", "हो, सध्या मोफत आहे. बदल झाल्यास आधी कळवले जाईल."],
+  "landing.askNames": ["Are student names stored?", "विद्यार्थ्यांची नावे साठवली जातात का?"],
+  "landing.answerNames": ["No. Only the number of children in each class.", "नाही. फक्त प्रत्येक वर्गातील संख्या."],
+  "landing.askShared": ["Can other teachers use it?", "इतर शिक्षक वापरू शकतात का?"],
+  "landing.answerShared": ["Yes. Every change shows who made it and when.", "हो. कोणी, कधी, काय बदलले ते दिसते."],
+  "landing.askGovernment": ["Is it a government app?", "हे शासकीय ॲप आहे का?"],
+  "landing.answerGovernment": ["No. Paperless is independent.", "नाही. Paperless स्वतंत्र ॲप आहे."],
+} as const satisfies Record<string, readonly [string, string]>;
