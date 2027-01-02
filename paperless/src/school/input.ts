@@ -1,10 +1,10 @@
 /** Turns request data into domain values, or throws a 422 that says which field is wrong and why. */
 import { AppError } from "../errors.ts";
-import { CLASS_GROUP_KEYS, byClassGroup, type ClassGroupKey } from "./attendance.ts";
+import { CLASS_GROUP_KEYS, MAX_GRADE, byClassGroup, type ClassGroupKey } from "./attendance.ts";
 import { firstDateOf, isAcademicYear, isDate, isMonth, monthOf } from "./calendar.ts";
 import { translate, type Language, type MessageKey } from "./i18n.ts";
 import { STOCK_ENTRY_KINDS, type StockEntry } from "./meals/accounts.ts";
-import { FOOD_ITEMS, type Dish, type MealNorms, type Quantities, type WeekPlan } from "./meals/norms.ts";
+import { DEFAULT_WEEK_ORDER, FOOD_ITEMS, WEEKS_IN_MONTH, type Dish, type MealNorms, type Quantities, type WeekPlan } from "./meals/norms.ts";
 import { FACILITIES, FACILITY_NAMES, PROFILE_FIELDS, STAFF_ROLES, type Facilities, type Facility, type Profile, type StaffMember } from "./profile.ts";
 
 /** Why a value was refused; the page shows `error.<reason>` in the reader's language. */
@@ -130,7 +130,7 @@ export interface ClassInput {
   teacherId: string | null;
 }
 export function parseClass(body: Body): ClassInput {
-  const grade = wholeNumber(body.grade, "grade", 12);
+  const grade = wholeNumber(body.grade, "grade", MAX_GRADE);
   if (grade < 1) throw invalid("grade", "invalid");
   return {
     grade,
@@ -138,6 +138,12 @@ export function parseClass(body: Body): ClassInput {
     enrolled: wholeNumber(body.enrolled, "enrolled", MAX_STUDENTS),
     teacherId: body.teacherId ? parseId(body.teacherId) : null,
   };
+}
+
+export function parseClasses(body: Body): ClassInput[] {
+  const classes = asList(body.classes, "classes", 60).map((entry) => parseClass(asBody(entry, "classes")));
+  if (!classes.length) throw invalid("classes", "required");
+  return classes;
 }
 
 /** `counts: null` clears a class's entry for the day. */
@@ -190,7 +196,7 @@ export function parseNorms(value: unknown): MealNorms {
   });
   const names = new Set(dishes.map((dish) => dish.name));
   if (names.size < dishes.length) throw invalid("dishes", "duplicate");
-  const [odd, even] = asList(body.weekPlans, "weekPlans", 2).map((plan): WeekPlan => {
+  const weekPlans = asList(body.weekPlans, "weekPlans", WEEKS_IN_MONTH).map((plan): WeekPlan => {
     const days = asList(plan, "weekPlans", 6);
     if (days.length !== 6) throw invalid("weekPlans", "invalid");
     return days.map((name) => {
@@ -198,12 +204,18 @@ export function parseNorms(value: unknown): MealNorms {
       return name;
     });
   });
-  if (!odd || !even) throw invalid("weekPlans", "invalid");
+  if (!weekPlans.length) throw invalid("weekPlans", "invalid");
+  const weekOrder = asList(body.weekOrder ?? DEFAULT_WEEK_ORDER, "weekOrder", WEEKS_IN_MONTH).map((plan) => {
+    if (!Number.isInteger(plan) || !weekPlans[plan as number]) throw invalid("weekOrder", "invalid");
+    return plan as number;
+  });
+  if (weekOrder.length !== WEEKS_IN_MONTH) throw invalid("weekOrder", "invalid");
   const cost = asBody(body.costPerPlate, "costPerPlate");
   return {
     effectiveFrom: parseDate(body.effectiveFrom, "effectiveFrom"),
     dishes,
-    weekPlans: [odd, even],
+    weekPlans,
+    weekOrder,
     costPerPlate: byClassGroup((group: ClassGroupKey) => amount(cost[group], "costPerPlate")),
     cookHonorarium: amount(body.cookHonorarium, "cookHonorarium"),
   };

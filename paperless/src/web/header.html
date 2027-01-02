@@ -1,0 +1,23 @@
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="/school"><img src="/assets/favicon.svg" width="22" height="22" alt="">{{APP_NAME}}</a>
+    <nav class="nav" aria-label="Main">
+      <a href="/school" data-nav="today" data-message="shell.today">Today</a>
+      <a href="/school/meals" data-nav="meals" data-message="shell.meals">Meals</a>
+      <a href="/school/reports" data-nav="reports" data-message="shell.reports">Reports</a>
+      <a href="/" data-nav="quizzes" data-message="shell.quizzes">Quizzes</a>
+      <a href="/school/settings" data-nav="school" data-message="shell.school">School</a>
+    </nav>
+    <div class="account">
+      <button class="text-btn plain" id="tour" type="button" data-message="shell.tour" hidden>Tour</button>
+      <button class="text-btn plain" id="language" type="button" hidden></button>
+      <details class="account-menu">
+        <summary><img id="avatar" alt="" hidden referrerpolicy="no-referrer"><span data-message="shell.account">Account</span></summary>
+        <div class="account-panel">
+          <span id="account"></span>
+          <button class="btn btn-secondary" id="signout" type="button" data-message="shell.signOut">Sign out</button>
+        </div>
+      </details>
+    </div>
+  </div>
+</header>

@@ -7,7 +7,7 @@ import { renderReportsPdf } from "../documents/reportPdf.ts";
 import { renderReportsXlsx } from "../documents/reportXlsx.ts";
 import { json, readJson, type Router } from "../http.ts";
 import { addDays, today } from "./calendar.ts";
-import { parseAcademicYear, parseAttendance, parseClass, parseDate, parseDishChange, parseEmail, parseId, parseLanguage, parseMonth, parseNorms, parseSchool, parseStaffMember, parseStockEntry, schoolError } from "./input.ts";
+import { parseAcademicYear, parseAttendance, parseClass, parseClasses, parseDate, parseDishChange, parseEmail, parseId, parseLanguage, parseMonth, parseNorms, parseSchool, parseStaffMember, parseStockEntry, schoolError } from "./input.ts";
 import { REPORTS } from "./reports/catalog.ts";
 import { reportContext, type ReportListing, type ReportPeriod } from "./reports/definition.ts";
 import { changeDay, changeNorms, loadAttendance, loadMeals, markAttendance } from "./service.ts";
@@ -63,6 +63,10 @@ export function registerSchoolRoutes(router: Router<Ctx>, requireUser: (ctx: Ctx
   write("DELETE", "/users/:email", ({ records, params }) => records.removeUser(parseEmail({ email: params.email })));
 
   write("POST", "/classes", ({ records, body }) => records.addClass(parseClass(body)));
+  // All or none, for setting up a school.
+  write("POST", "/classes/batch", async ({ records, body }) => {
+    for (const schoolClass of parseClasses(body)) await records.addClass(schoolClass);
+  });
   write("PUT", "/classes/:id", ({ records, body, params }) => records.updateClass(parseId(params.id), parseClass(body)));
   write("DELETE", "/classes/:id", ({ records, params }) => records.closeClass(parseId(params.id), today()));
 
@@ -85,7 +89,7 @@ export function registerSchoolRoutes(router: Router<Ctx>, requireUser: (ctx: Ctx
   write("DELETE", "/days/:date", ({ records, params }) => changeDay(records, parseDate(params.date), undefined));
 
   read("/meals", ({ records, query }) => loadMeals(records, parseMonth(query.get("month"))));
-  write("PUT", "/meals/norms", ({ records, body }) => changeNorms(records, parseMonth(body.month), parseNorms(body.norms)));
+  write("PUT", "/meals/norms", ({ records, body }) => changeNorms(records, parseMonth(body.month), parseNorms(body.norms), body.isOnlyThisMonth === true));
   write("POST", "/meals/stock", ({ records, body }) => records.addStockEntry(parseStockEntry(body)));
   write("PUT", "/meals/stock/:id", ({ records, body, params }) => records.updateStockEntry(parseId(params.id), parseStockEntry(body)));
   write("DELETE", "/meals/stock/:id", ({ records, params }) => records.removeStockEntry(parseId(params.id)));

@@ -1,5 +1,5 @@
 /* What every school section works with: the open school, the language and the way to show and save things. */
-import { formatDate } from "../../school/calendar.ts";
+import { formatDate, monthOf, today } from "../../school/calendar.ts";
 import { hasMessage, translator, type Language, type MessageKey, type Translate } from "../../school/i18n.ts";
 import type { ClassRecord, School, StaffRecord } from "../../school/store.ts";
 import { storedLanguage } from "../lib/language.ts";
@@ -13,7 +13,10 @@ export interface SchoolPage {
   staff: StaffRecord[];
   users: string[];
   get<T>(path: string): Promise<T>;
-  /** Sends a change, says so, and shows the section again with fresh data. Errors reach the caller. */
+  send(method: "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<void>;
+  /** Shows the section again with fresh data and says what was done. */
+  refresh(done: MessageKey): Promise<void>;
+  /** Sends one change, then refreshes. Errors reach the caller. */
   save(method: "POST" | "PUT" | "DELETE", path: string, body?: unknown, done?: MessageKey): Promise<void>;
   /** Draws the section again, after a filter such as the date has changed. */
   redraw(): void;
@@ -30,8 +33,8 @@ export function errorText(error: unknown, t: Translate = translator(storedLangua
 }
 export const errorField = (error: unknown) => (error instanceof ApiError ? ((error.details as { field?: string } | undefined)?.field ?? null) : null);
 
-/** Runs an action from a button: one at a time, with any error shown as a toast. */
-export async function run(button: HTMLButtonElement, action: () => Promise<void>) {
+/** Runs an action from a control: one at a time, with any error shown as a toast. */
+export async function run(button: HTMLButtonElement | HTMLSelectElement, action: () => Promise<void>) {
   button.disabled = true;
   try {
     await action();
@@ -45,21 +48,37 @@ export async function run(button: HTMLButtonElement, action: () => Promise<void>
 export function openPage(input: { id: string; language: Language; refresh: () => Promise<void> }) {
   const base = `/api/schools/${input.id}`;
   const t = translator(input.language);
+  const send: SchoolPage["send"] = (method, path, body) => api(method, base + path, body);
+  const refresh = async (done: MessageKey) => {
+    await input.refresh();
+    toast(t(done));
+  };
   return api<Pick<SchoolPage, "school" | "classes" | "staff" | "users">>("GET", base).then(
     (data): SchoolPage => ({
       ...data,
       language: input.language,
       t,
       get: (path) => api("GET", base + path),
+      send,
+      refresh,
       async save(method, path, body, done = "state.saved") {
-        await api(method, base + path, body);
-        await input.refresh();
-        toast(t(done));
+        await send(method, path, body);
+        await refresh(done);
       },
       redraw: () => void input.refresh(),
       url: (path) => base + path,
     }),
   );
+}
+
+/** The month on screen, shared by the menu, the grain stock and the amounts. */
+export const shown = { month: monthOf(today()) };
+
+/** Replaces what an element shows, keeping the keyboard on the control with the same `data-key`. */
+export function show(host: HTMLElement, ...content: (HTMLElement | string)[]) {
+  const key = (document.activeElement as HTMLElement | null)?.dataset.key;
+  host.replaceChildren(...content);
+  if (key) host.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus();
 }
 
 // Building blocks
@@ -89,13 +108,18 @@ export type Cell = string | number | null | Node;
 export interface Column {
   label: string;
   isNumber?: boolean;
+  /** The user types in this column. */
+  isFill?: boolean;
+  /** Left out on phones. */
+  isDetail?: boolean;
 }
+const columnClass = (column?: Column) => [column?.isNumber && "num", column?.isFill && "fill", column?.isDetail && "detail"].filter(Boolean).join(" ") || undefined;
 export function table(columns: Column[], rows: { cells: Cell[]; isTotal?: boolean }[]): HTMLElement {
   const wrap = el("div", "table-wrap");
   const element = el("table", "data-table");
   const head = el("tr");
   for (const column of columns) {
-    const th = el("th", column.isNumber ? "num" : undefined, column.label);
+    const th = el("th", columnClass(column), column.label);
     th.scope = "col";
     head.append(th);
   }
@@ -105,7 +129,7 @@ export function table(columns: Column[], rows: { cells: Cell[]; isTotal?: boolea
   for (const row of rows) {
     const tr = el("tr", row.isTotal ? "total" : undefined);
     row.cells.forEach((cell, i) => {
-      const td = el("td", columns[i]?.isNumber ? "num" : undefined);
+      const td = el("td", columnClass(columns[i]));
       td.append(cell instanceof Node ? cell : cell === null ? "–" : String(cell));
       tr.append(td);
     });
@@ -116,7 +140,52 @@ export function table(columns: Column[], rows: { cells: Cell[]; isTotal?: boolea
   return wrap;
 }
 
-export const chip = (text: string, isWarning = false) => el("span", "chip" + (isWarning ? " warn" : ""), text);
+export const chip = (text: string, tone: "" | "warn" | "done" = "") => el("span", "chip " + tone, text);
+
+/** What the three looks of a value mean. */
+export function valueKey(t: Translate): HTMLElement {
+  const key = el("div", "key");
+  const entry = (sample: HTMLElement, message: MessageKey) => {
+    sample.setAttribute("aria-hidden", "true");
+    const item = el("span");
+    item.append(sample, t(message));
+    return item;
+  };
+  key.append(entry(el("i"), "key.fill"), entry(el("b", undefined, "24"), "key.auto"), entry(el("i", "ready"), "key.ready"));
+  return key;
+}
+
+const MEAL_PAGES = { meals: "nav.meals", stock: "nav.stock", amounts: "nav.amounts" } as const satisfies Record<string, MessageKey>;
+/** Heading of the three meal pages: the links between them and the month they show. */
+export function mealsHead(page: SchoolPage, current: keyof typeof MEAL_PAGES): HTMLElement {
+  const { t } = page;
+  const tabs = el("nav", "tabs");
+  tabs.setAttribute("aria-label", t("shell.meals"));
+  for (const [name, label] of Object.entries(MEAL_PAGES)) {
+    const link = el("a", "tab", t(label));
+    link.href = `/school/${name}`;
+    if (name === current) link.setAttribute("aria-current", "page");
+    tabs.append(link);
+  }
+  const month = dateInput(shown.month, (value) => {
+    shown.month = value;
+    page.redraw();
+  }, "month");
+  month.setAttribute("aria-label", t("attendance.month"));
+  month.classList.add("ready");
+  const head = el("div", "page-head");
+  const title = el("div", "row");
+  title.append(el("h1", "page-title", t("shell.meals")), tabs, month);
+  head.append(title, valueKey(t));
+  return head;
+}
+
+/** A panel that opens on request. */
+export function disclosure(summary: string, ...content: HTMLElement[]): HTMLDetailsElement {
+  const box = el("details", "more plain");
+  box.append(el("summary", undefined, summary), ...content);
+  return box;
+}
 
 /** A labelled control in a row of filters. */
 export function labelled(label: string, control: HTMLElement): HTMLElement {

@@ -106,6 +106,15 @@ describe("school records", () => {
     expect(await refusal("POST", school + "/classes", { grade: 1, section: "a", enrolled: 5 })).toEqual([409, "class_exists"]);
   });
 
+  test("a new school's classes are added together or not at all", async () => {
+    const fresh = `/api/schools/${(await ok("POST", "/api/schools", { name: "New" })).school.id}`;
+    const classes = [{ grade: 1, section: "", enrolled: 28 }, { grade: 2, section: "", enrolled: 31 }];
+    expect(await refusal("POST", fresh + "/classes/batch", { classes: [...classes, classes[0]] })).toEqual([409, "class_exists"]);
+    expect((await ok("GET", fresh)).classes).toEqual([]);
+    await ok("POST", fresh + "/classes/batch", { classes });
+    expect((await ok("GET", fresh)).classes.map((c: { enrolled: number }) => c.enrolled)).toEqual([28, 31]);
+  });
+
   test("removing a class teacher leaves the class without one", async () => {
     await ok("POST", school + "/staff", { name: "श्रीमती पाटील", role: "teacher" });
     const teacherId = (await ok("GET", school)).staff[0].id;
@@ -185,6 +194,23 @@ describe("mid-day meal", () => {
     expect(await refusal("PUT", school + "/meals/norms", { month: "2026-12", norms: fewer })).toEqual([409, "dish_in_use"]);
     expect(await refusal("PUT", `${school}/days/2026-12-03`, { dish: "Pizza" })).toEqual([422, "unknown_dish"]);
     await ok("DELETE", `${school}/days/2026-12-03`);
+  });
+
+  test("a menu can change for one month only, or from a month on", async () => {
+    const orderIn = async (month: string) => (await ok("GET", `${school}/meals?month=${month}`)).account.norms.weekOrder;
+    const same = [0, 0, 0, 0, 0, 0];
+    const usual = DEFAULT_NORMS.weekOrder;
+    const put = (month: string, weekOrder: unknown, isOnlyThisMonth = false) => ["PUT", school + "/meals/norms", { month, isOnlyThisMonth, norms: { ...DEFAULT_NORMS, weekOrder } }] as const;
+    await ok(...put("2028-03", same, true));
+    expect([await orderIn("2028-02"), await orderIn("2028-03"), await orderIn("2028-04")]).toEqual([usual, same, usual]);
+    const turned = [1, 0, 1, 0, 1, 0];
+    await ok(...put("2028-02", turned));
+    expect([await orderIn("2028-01"), await orderIn("2028-02"), await orderIn("2028-03"), await orderIn("2028-05")]).toEqual([usual, turned, turned, turned]);
+    for (const wrong of [[0, 1], [0, 1, 0, 1, 0, 2], [0, 1, 0, 1, 0, -1], "01"]) expect((await refusal(...put("2028-02", wrong)))[0]).toBe(422);
+    // Norms saved before weeks could be chosen have no order.
+    const { weekOrder: _, ...old } = DEFAULT_NORMS;
+    await ok("PUT", school + "/meals/norms", { month: "2028-06", norms: old });
+    expect(await orderIn("2028-06")).toEqual(usual);
   });
 });
 

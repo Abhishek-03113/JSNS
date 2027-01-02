@@ -1,4 +1,6 @@
 /* Shared browser helpers for the app pages. */
+import { translator } from "../../school/i18n.ts";
+import { showMessages, storedLanguage } from "./language.ts";
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -134,8 +136,18 @@ export function linkRow(label: string, url: string | null): HTMLElement {
   return row;
 }
 
+/** Marks the open page in the main menu. */
+export function markNav(current: string) {
+  for (const link of document.querySelectorAll<HTMLElement>("[data-nav]")) {
+    if (link.dataset.nav === current) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+}
+
 /** Fills the shared header and wires sign out. Returns who is signed in. */
 export async function initShell(): Promise<Me> {
+  showMessages(document.querySelector("header")!, translator(storedLanguage()));
+  if (document.body.dataset.navCurrent) markNav(document.body.dataset.navCurrent);
   const me = await api<Me>("GET", "/api/me");
   $("account").textContent = me.user.email;
   if (me.user.picture) {

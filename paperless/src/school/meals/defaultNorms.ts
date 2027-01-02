@@ -1,6 +1,6 @@
 /** The norms of the school's own workbook (प्रमाण sheets), in force from 1 June 2025. A school starts with these. */
 import { byClassGroup, type ByClassGroup } from "../attendance.ts";
-import type { Dish, FoodItem, MealNorms, Quantities } from "./norms.ts";
+import { DEFAULT_WEEK_ORDER, PULSES, type Dish, type FoodItem, type MealNorms, type Quantities } from "./norms.ts";
 
 const SPICES: ByClassGroup<Quantities> = {
   "1-5": { jeera: 0.15, mohri: 0.2, halad: 0.2, mirchi: 1.5, oil: 5, salt: 1.5 },
@@ -8,7 +8,6 @@ const SPICES: ByClassGroup<Quantities> = {
 };
 const RICE: ByClassGroup<number> = { "1-5": 100, "6-8": 150 };
 const PULSE: ByClassGroup<number> = { "1-5": 20, "6-8": 30 };
-const PULSES: FoodItem[] = ["soybean", "moongDal", "turDal", "masoorDal", "matki", "moong", "chavli", "harbhara", "vatana"];
 
 /** The allowance for every item, whether or not a dish uses it. */
 export const STANDARD_ALLOWANCE = byClassGroup<Quantities>((group) => ({
@@ -46,6 +45,7 @@ export const DEFAULT_NORMS: MealNorms = {
     ["व्हेजिटेबल पुलाव", "मोड आलेल्या मटकी उसळभात", "चवळीची खिचडी", "हरभरा पुलाव", "मसालेभात", "मुगडाळ खिचडी"],
     ["मसुरी पुलाव", "मुग शेवगा वरणभात", "सोयाबीन पुलाव", "मोड आलेल्या मटकी उसळभात", "हरभरा पुलाव", "मटार पुलाव"],
   ],
+  weekOrder: DEFAULT_WEEK_ORDER,
   costPerPlate: { "1-5": 2.59, "6-8": 3.88 },
   cookHonorarium: 2500,
 };

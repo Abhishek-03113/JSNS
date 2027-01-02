@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import { attendancePercent, summariseDays, totalPeriod, type AttendanceRecord, type SchoolClass } from "../src/school/attendance.ts";
 import { academicYearOf, datesOfMonth, monthsOfYear } from "../src/school/calendar.ts";
 import { mealAccount, type MealRecords, type StockEntry } from "../src/school/meals/accounts.ts";
+import { hasMessage } from "../src/school/i18n.ts";
 import { DEFAULT_NORMS } from "../src/school/meals/defaultNorms.ts";
 import { plannedDish, weekOfMonth, type MealNorms } from "../src/school/meals/norms.ts";
+import { carryForward } from "../src/school/service.ts";
 import { rupeesInWords } from "../src/school/rupees.ts";
 // What the school's own workbook worked out for the month described in workbookMonth().
 import WORKBOOK from "./fixtures/meal-workbook-figures.json";
@@ -100,6 +103,31 @@ describe("menu weeks", () => {
     expect(["2026-12-05", "2026-12-06", "2026-12-07", "2026-12-31"].map(weekOfMonth)).toEqual([1, 2, 2, 5]);
     expect(["2026-11-01", "2026-11-07", "2026-11-08"].map(weekOfMonth)).toEqual([1, 1, 2]); // the 1st is a Sunday
   });
+
+  test("each week follows the menu chosen for it", () => {
+    const plan = (dish: string) => Array<string>(6).fill(dish);
+    const norms: MealNorms = { ...DEFAULT_NORMS, weekPlans: [plan("A"), plan("B"), plan("C")], weekOrder: [0, 1, 2, 2, 0, 1] };
+    // Fridays of January 2027, which starts on one, and its sixth week, a lone Sunday.
+    expect(["2027-01-01", "2027-01-08", "2027-01-15", "2027-01-22", "2027-01-29", "2027-01-31"].map((date) => plannedDish(norms, date))).toEqual(["A", "B", "C", "C", "A", null]);
+  });
+
+  test("a change reaches later months without undoing their own", () => {
+    const own = { ...DEFAULT_NORMS, cookHonorarium: 3000, dishes: DEFAULT_NORMS.dishes.slice(0, 9), weekPlans: [DEFAULT_NORMS.weekPlans[0]!], weekOrder: [0, 0, 0, 0, 0, 0] };
+    const cheaper = { ...DEFAULT_NORMS, costPerPlate: { "1-5": 1, "6-8": 2 } };
+    expect(carryForward(DEFAULT_NORMS, cheaper, own)).toEqual({ ...own, costPerPlate: { "1-5": 1, "6-8": 2 } });
+    // The menu brings along the dish the later month didn't have.
+    const swapped = { ...DEFAULT_NORMS, weekOrder: [1, 0, 1, 0, 1, 0] };
+    const later = carryForward(DEFAULT_NORMS, swapped, own);
+    expect([later.weekOrder, later.cookHonorarium, later.dishes.length]).toEqual([[1, 0, 1, 0, 1, 0], 3000, 10]);
+  });
+});
+
+test("every message a page names exists", async () => {
+  const web = join(import.meta.dir, "../src/web");
+  const pages = await Promise.all([...new Bun.Glob("*.html").scanSync(web)].map((name) => Bun.file(join(web, name)).text()));
+  const keys = pages.flatMap((html) => [...html.matchAll(/data-message="([^"]+)"/g)].map((match) => match[1]!));
+  expect(keys.length).toBeGreaterThan(10);
+  expect(keys.filter((key) => !hasMessage(key))).toEqual([]);
 });
 
 describe("rupees in words", () => {
