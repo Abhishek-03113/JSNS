@@ -11,7 +11,7 @@
 import { readdirSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import type { BunPlugin } from "bun";
-import { APP_NAME } from "../src/brand.ts";
+import { APP_NAME, OPERATOR, SUPPORT_EMAIL } from "../src/brand.ts";
 
 const root = join(import.meta.dir, "..");
 const web = join(root, "src", "web");
@@ -20,6 +20,8 @@ const FONTS_OUT = join(root, "src", "generated", "fonts.ts");
 
 /** Each page is <name>.html with its own script, bundled from <name>.ts. */
 const PAGES = ["login", "builder", "forms", "connectors", "school"];
+/** Text only, open to everyone. */
+const LEGAL_PAGES = ["privacy", "terms", "delete-account"];
 /** Wording a page shows by a key the server sends, so the page's own code doesn't name it. */
 const SENT_BY_SERVER: Record<string, string[]> = { school: ["report."] };
 
@@ -72,6 +74,10 @@ export async function renderAssets(): Promise<string> {
     const html = (await read(join(web, `${page}.html`))).replace("{{HEAD}}", head!.trim()).replace("{{HEADER}}", header!.trim()).replaceAll("{{APP_NAME}}", APP_NAME).replace(/\n\s+/g, "\n");
     assets[`${page}.js`] = asset(await pageScript(page, html), "text/javascript; charset=utf-8");
     assets[`${page}.html`] = asset(versioned(html), "text/html; charset=utf-8");
+  }
+  for (const page of LEGAL_PAGES) {
+    const html = (await read(join(web, `${page}.html`))).replace("{{HEAD}}", head!.trim()).replaceAll("{{APP_NAME}}", APP_NAME).replaceAll("{{OPERATOR}}", OPERATOR).replaceAll("{{SUPPORT_EMAIL}}", SUPPORT_EMAIL);
+    assets[`${page}.html`] = asset(versioned(html.replace(/\n\s+/g, "\n")), "text/html; charset=utf-8");
   }
   const migrationsDir = join(root, "migrations");
   const migrations = [];

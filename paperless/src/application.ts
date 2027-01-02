@@ -160,6 +160,7 @@ function buildRouter() {
   // Pages: "/" is sign-in when signed out and the builder when signed in.
   const signedIn = (ctx: Ctx) => ctx.auth?.via === "session" || ctx.auth?.via === "mobile";
   r.on("GET", "/", (_req, _p, ctx) => file(signedIn(ctx) ? "builder.html" : "login.html")(_req));
+  for (const page of ["privacy", "terms", "delete-account"]) r.on("GET", "/" + page, file(page + ".html"));
   r.on("GET", "/login", (_req, _p, ctx) => (signedIn(ctx) ? redirect("/") : file("login.html")(_req)));
   r.on("GET", "/forms", (_req, _p, ctx) => (signedIn(ctx) ? file("forms.html")(_req) : redirect("/login?return_to=/forms")));
   r.on("GET", "/connectors", (_req, _p, ctx) => (ctx.auth?.via === "session" ? file("connectors.html")(_req) : redirect(ctx.auth?.via === "mobile" ? "/school/settings" : "/login?return_to=/connectors")));

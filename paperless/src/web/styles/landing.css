@@ -55,4 +55,17 @@
   .formcard { width: 80%; padding: 16px; }
 }
 
+/* Privacy, terms and account deletion: plain reading pages. */
+.site-foot { max-width: 1240px; margin: 0 auto; padding: 8px max(16px, env(safe-area-inset-left, 0px)) 32px; display: flex; flex-wrap: wrap; gap: 4px 24px; }
+.site-foot a, .account-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text-secondary); font-size: var(--text-sm); }
+.account-links { display: flex; gap: 16px; border-top: 1px solid var(--border-subtle); }
+.legal { gap: 16px; font-size: 16px; line-height: 26px; }
+.legal > * { max-width: 68ch; }
+.legal p, .legal ul { margin: 0; }
+.legal ul { padding-left: 20px; display: grid; gap: 8px; }
+.legal h2 { margin: 16px 0 0; font: 500 21px/28px var(--font-serif); }
+.legal a:not(.btn) { color: var(--text-accent); overflow-wrap: anywhere; }
+.legal-short { padding: 16px 20px; background: var(--surface-panel); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); display: grid; gap: 8px; }
+.legal-short h2 { margin: 0; }
+
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
