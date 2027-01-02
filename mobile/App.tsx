@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {ActivityIndicator, Alert, BackHandler, Linking, NativeModules, StatusBar} from 'react-native';
+import {ActivityIndicator, Alert, BackHandler, Linking, NativeModules} from 'react-native';
 import WebView from 'react-native-webview';
 import {ORIGIN, isPaperless, validSession, signIn, type Session} from './api';
 import {local, page} from './pages';
@@ -9,7 +9,7 @@ const login = page('login');
 const preview = page('builder');
 
 export default function App() {
-  const web = useRef<WebView>(null);
+  const web = useRef<WebView<{}>>(null);
   const canGoBack = useRef(false);
   const [session, setSession] = useState<Session>();
   const [offline, setOffline] = useState(false);
@@ -28,7 +28,7 @@ export default function App() {
     try {
       const next: Session | null = restore
         ? JSON.parse(await vault.read())
-        : await signIn((id, scopes) => NativeModules.GoogleAccess.authorize(id, scopes));
+        : await signIn((id, scopes, askAgain) => NativeModules.GoogleAccess.authorize(id, scopes, askAgain));
       if (!validSession(next)) return signedOut();
       await vault.attach(next.token);
       if (!restore) await vault.save(JSON.stringify(next));
@@ -46,8 +46,9 @@ export default function App() {
   }, []);
   useEffect(() => {
     if (!session) return;
-    const timer = setTimeout(signedOut, Math.max(0, session.expiresAt - Date.now()));
-    return () => clearTimeout(timer);
+    // One timer can't wait for the whole session: it holds at most 24 days, and stops while the phone sleeps.
+    const timer = setInterval(() => session.expiresAt <= Date.now() && signedOut(), 60_000);
+    return () => clearInterval(timer);
   }, [session]);
 
   useEffect(() => {
@@ -62,11 +63,10 @@ export default function App() {
 
   return (
     <>
-      <StatusBar backgroundColor="#fffffd" barStyle="dark-content" />
       {busy ? (
         <ActivityIndicator style={{flex: 1}} />
       ) : (
-        <WebView
+        <WebView<{}>
           key={session ? 'online' : offline ? 'builder' : 'login'}
           ref={web}
           source={session ? {uri: ORIGIN + '/school'} : offline ? preview : login}

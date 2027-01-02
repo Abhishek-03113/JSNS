@@ -36,7 +36,7 @@ public final class GoogleAccess extends ReactContextBaseJavaModule {
 
     @Override public String getName() { return "GoogleAccess"; }
 
-    @ReactMethod public void authorize(String clientId, ReadableArray scopes, Promise promise) {
+    @ReactMethod public void authorize(String clientId, ReadableArray scopes, boolean askAgain, Promise promise) {
         UiThreadUtil.runOnUiThread(() -> {
             Activity activity = getCurrentActivity();
             if (activity == null || pending != null) {
@@ -47,11 +47,12 @@ public final class GoogleAccess extends ReactContextBaseJavaModule {
             try {
                 List<Scope> requested = new ArrayList<>();
                 for (int i = 0; i < scopes.size(); i++) requested.add(new Scope(scopes.getString(i)));
-                AuthorizationRequest request = AuthorizationRequest.builder()
+                AuthorizationRequest.Builder request = AuthorizationRequest.builder()
                     .setRequestedScopes(requested)
-                    .requestOfflineAccess(clientId, true)
-                    .build();
-                Identity.getAuthorizationClient(activity).authorize(request)
+                    .requestOfflineAccess(clientId);
+                // Consent is only needed again when the server has lost its refresh token.
+                if (askAgain) request.setPrompt(AuthorizationRequest.Prompt.CONSENT);
+                Identity.getAuthorizationClient(activity).authorize(request.build())
                     .addOnSuccessListener(result -> {
                         if (!result.hasResolution()) {
                             complete(result);

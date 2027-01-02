@@ -20,7 +20,8 @@ export interface MockGoogle {
   /** Make the next scripts.run fail like Apps Script would. */
   failNextRun: (message: string) => void;
   setGrantedScopes: (s: string | undefined) => void;
-  mobileCode: (profile?: { email?: string; verified?: boolean }) => string;
+  /** `hasConsented`: Google gives no refresh token, as after the first time. */
+  mobileCode: (profile?: { email?: string; verified?: boolean; hasConsented?: boolean }) => string;
   stop: () => void;
 }
 
@@ -29,7 +30,7 @@ export function startMockGoogle(opts: MockGoogleOptions = {}): MockGoogle {
   const projects: MockGoogle["projects"] = new Map();
   const forms: MockGoogle["forms"] = new Map();
   const codes = new Map<string, string>(); // code -> granted scope
-  const mobileCodes = new Map<string, { email?: string; verified?: boolean }>();
+  const mobileCodes = new Map<string, { email?: string; verified?: boolean; hasConsented?: boolean }>();
   const mobileUsers = new Map<string, { email?: string; verified?: boolean }>();
   let failNext: string | null = null;
   let granted = opts.grantedScopes;
@@ -67,7 +68,7 @@ export function startMockGoogle(opts: MockGoogleOptions = {}): MockGoogle {
             mobileCodes.delete(code);
             const access_token = "mock-access-" + ++n;
             mobileUsers.set(access_token, profile);
-            return json({ access_token, expires_in: 3600, refresh_token: "mock-refresh-" + n, scope: granted ?? "openid email profile https://www.googleapis.com/auth/forms", token_type: "Bearer" });
+            return json({ access_token, expires_in: 3600, ...(!profile.hasConsented && { refresh_token: "mock-refresh-" + n }), scope: granted ?? "openid email profile https://www.googleapis.com/auth/forms", token_type: "Bearer" });
           }
           const scope = codes.get(body.get("code") || "");
           if (scope === undefined || !body.get("code_verifier")) return json({ error: "invalid_grant" }, 400);

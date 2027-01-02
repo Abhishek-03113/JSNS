@@ -31,7 +31,7 @@ export function errorResponse(e: unknown): Response {
     return errorResponse(busyError());
   }
   if (e instanceof AppError) {
-    return json({ error: { code: e.code, message: e.message, ...(e.details ? { details: e.details } : {}) } }, e.status, e.status === 503 ? { "retry-after": "2" } : {});
+    return json({ error: { code: e.code, message: e.message, ...(e.details ? { details: e.details } : {}) } }, e.status, e.status === 503 ? { "retry-after": "2" } : e.status === 429 ? { "retry-after": "60" } : {});
   }
   if (isDatabaseUnavailable(e)) {
     console.error("Database unavailable:", e);

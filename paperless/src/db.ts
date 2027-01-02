@@ -162,11 +162,10 @@ export class Store {
     return this.insertSession(userId, randomToken(32), days + " days");
   }
 
-  async createMobileSession(userId: string) {
-    const expiresIn = 3600;
-    const token = "fbm_" + randomToken(32);
-    await this.insertSession(userId, token, expiresIn + " seconds");
-    return { token, expiresIn };
+  /** `expiresIn` is in seconds. */
+  async createMobileSession(userId: string, days: number): Promise<{ token: string; expiresIn: number }> {
+    const { token } = await this.insertSession(userId, "fbm_" + randomToken(32), days + " days");
+    return { token, expiresIn: days * 86400 };
   }
 
   private async insertSession(userId: string, token: string, lifetime: string) {

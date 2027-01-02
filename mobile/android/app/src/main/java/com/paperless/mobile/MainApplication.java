@@ -4,9 +4,7 @@ import android.app.Application;
 import com.facebook.react.*;
 import com.facebook.react.bridge.*;
 import com.facebook.react.modules.network.OkHttpClientProvider;
-import com.facebook.react.soloader.OpenSourceMergedSoMapping;
 import com.facebook.react.uimanager.ViewManager;
-import com.facebook.soloader.SoLoader;
 import java.util.*;
 
 public final class MainApplication extends Application implements ReactApplication {
@@ -37,10 +35,6 @@ public final class MainApplication extends Application implements ReactApplicati
         // a Google code to a redirect target before the request leaves OkHttp.
         OkHttpClientProvider.setOkHttpClientFactory(() -> OkHttpClientProvider.createClientBuilder()
             .followRedirects(false).followSslRedirects(false).build());
-        try {
-            SoLoader.init(this, OpenSourceMergedSoMapping.INSTANCE);
-        } catch (java.io.IOException e) {
-            throw new IllegalStateException("Unable to load React Native", e);
-        }
+        ReactNativeApplicationEntryPoint.loadReactNative(this);
     }
 }

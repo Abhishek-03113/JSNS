@@ -6,6 +6,7 @@ import { clearDrafts, hasDrafts, openDrafts } from "./drafts.ts";
 import { showLanguage, storedLanguage, storeLanguage, words } from "./language.ts";
 
 export interface Me {
+  via: "session" | "mobile";
   user: { email: string; name: string; picture: string };
   google: { connected: boolean; missingScopes: string[] };
   executorConfigured: boolean;
@@ -50,6 +51,8 @@ export async function startShell(): Promise<Me> {
   };
   const me = await api<Me>("GET", "/api/me");
   openDrafts(me.user.email);
+  // In the Android app, where connected apps can't be managed.
+  document.body.classList.toggle("in-app", me.via === "mobile");
   $("account").textContent = me.user.email;
   if (me.user.picture) {
     const avatar = $<HTMLImageElement>("avatar");

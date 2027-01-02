@@ -12,6 +12,7 @@ import { PAGES, statusPage, wantsHtml } from "./web/errorPage.ts";
 import { handleMcp } from "./mcp.ts";
 import { registerOAuthRoutes, resourceMetadataUrl } from "./oauthServer.ts";
 import { registerSchoolRoutes } from "./school/routes.ts";
+import { FailureLimit } from "./failureLimit.ts";
 import { SchoolStore } from "./school/store.ts";
 import { buildScript, questionCount, unansweredCount, validatePayload, type FormPayload } from "./mcq/script.ts";
 
@@ -161,7 +162,7 @@ function buildRouter() {
   r.on("GET", "/", (_req, _p, ctx) => file(signedIn(ctx) ? "builder.html" : "login.html")(_req));
   r.on("GET", "/login", (_req, _p, ctx) => (signedIn(ctx) ? redirect("/") : file("login.html")(_req)));
   r.on("GET", "/forms", (_req, _p, ctx) => (signedIn(ctx) ? file("forms.html")(_req) : redirect("/login?return_to=/forms")));
-  r.on("GET", "/connectors", (_req, _p, ctx) => (ctx.auth?.via === "session" ? file("connectors.html")(_req) : redirect("/login?return_to=/connectors")));
+  r.on("GET", "/connectors", (_req, _p, ctx) => (ctx.auth?.via === "session" ? file("connectors.html")(_req) : redirect(ctx.auth?.via === "mobile" ? "/school/settings" : "/login?return_to=/connectors")));
   // The section after /school/ is read by the page's own script.
   for (const path of ["/school", "/school/:section"]) r.on("GET", path, (req, _p, ctx) => (signedIn(ctx) ? file("school.html")(req) : redirect("/login?return_to=" + encodeURIComponent(new URL(req.url).pathname))));
   for (const name of ["styles.css", "favicon.svg", "login.js", "builder.js", "forms.js", "connectors.js", "school.js"]) r.on("GET", "/assets/" + name, file(name));
@@ -171,10 +172,17 @@ function buildRouter() {
   });
 
   r.on("GET", "/auth/mobile/config", (_req, _p, ctx) => json({ clientId: ctx.cfg.googleClientId, scopes: GOOGLE_SCOPES }));
+  const mobileFailures = new FailureLimit(20, 10 * 60_000);
   r.on("POST", "/auth/mobile/google", async (req, _p, ctx) => {
+    // Set by Vercel, which replaces whatever the caller sent.
+    const caller = req.headers.get("x-real-ip") ?? "unknown";
+    mobileFailures.check(caller);
     const body = await readJson(req);
     if (typeof body?.code !== "string" || !body.code.trim()) throw new AppError(400, "invalid_code", "Google authorization code required.");
-    const tokens = await exchangeMobileCode(ctx.cfg, body.code);
+    const tokens = await exchangeMobileCode(ctx.cfg, body.code).catch((error) => {
+      mobileFailures.add(caller);
+      throw error;
+    });
     const profile = await fetchProfile(ctx.cfg, tokens.access_token);
     if (profile.email_verified !== true) throw new AppError(403, "email_unverified", "Google could not verify your email.");
     if (ctx.cfg.allowedEmails.length && !ctx.cfg.allowedEmails.includes(profile.email.toLowerCase())) {
@@ -184,7 +192,9 @@ function buildRouter() {
     if (missingScopes(tokens.scope || "").length) throw new AppError(403, "scope_missing", "Please grant access to Google Forms.");
     const user = await ctx.store.upsertUser({ google_sub: profile.sub, email: profile.email, name: profile.name || "", picture: profile.picture || "" });
     await ctx.tokens.storeTokens(user.id, tokens);
-    return json(await ctx.store.createMobileSession(user.id));
+    // Google gives a refresh token only with the first consent. If it is gone, the app asks for consent once more.
+    if (!(await ctx.store.getUser(user.id))?.refresh_token_enc) throw new AppError(409, "consent_required", "Google needs your permission again.");
+    return json(await ctx.store.createMobileSession(user.id, ctx.cfg.sessionDays));
   });
   r.on("POST", "/auth/mobile/logout", async (_req, _p, ctx) => {
     if (ctx.auth?.via !== "mobile" || !ctx.sessionToken) throw new AppError(401, "mobile_required", "Mobile session required.");

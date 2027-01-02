@@ -3,6 +3,8 @@ node_modules/
 build/
 local.properties
 *.keystore
+*.jks
+keystore.properties
 *.apk
 !package.json
 !package-lock.json

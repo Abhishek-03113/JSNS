@@ -645,7 +645,7 @@ describe("answer suggestions slot", () => {
 });
 
 describe("Android Google sign-in", () => {
-  const exchange = (code: unknown) => call("POST", "/auth/mobile/google", { body: { code } });
+  const exchange = (code: unknown, address = "school") => call("POST", "/auth/mobile/google", { body: { code }, headers: { "x-real-ip": address } });
 
   async function signInMobile() {
     const code = google.mobileCode();
@@ -654,7 +654,7 @@ describe("Android Google sign-in", () => {
     expect(response.headers.get("cache-control")).toContain("no-store");
     expect(response.headers.has("set-cookie")).toBe(false);
     const body = (await response.json()) as { token: string; expiresIn: number };
-    expect(body).toEqual({ token: expect.stringMatching(/^fbm_.+/), expiresIn: 3600 });
+    expect(body).toEqual({ token: expect.stringMatching(/^fbm_.+/), expiresIn: 30 * 86400 });
     return { code, token: body.token };
   }
 
@@ -707,14 +707,36 @@ describe("Android Google sign-in", () => {
     }
   });
 
-  test("mobile sessions expire after one hour", async () => {
+  test("mobile sessions last as long as browser ones", async () => {
     const { token } = await signInMobile();
     const rows = await app.store.sql`
-      UPDATE sessions SET expires_at = expires_at - interval '61 minutes'
-      WHERE id_hash = ${sha256(token)} AND expires_at > now() + interval '59 minutes'
+      UPDATE sessions SET expires_at = expires_at - interval '30 days 1 minute'
+      WHERE id_hash = ${sha256(token)} AND expires_at > now() + interval '29 days'
       RETURNING id_hash`;
     expect(rows).toHaveLength(1);
     expect((await call("GET", "/api/me", { token })).status).toBe(401);
+  });
+
+  test("returning teachers need no new consent unless their refresh token is gone", async () => {
+    await signInMobile();
+    expect((await exchange(google.mobileCode({ hasConsented: true }))).status).toBe(200);
+    await app.store.sql`UPDATE users SET refresh_token_enc = NULL WHERE email = 'teacher@example.com'`;
+    const refused = await exchange(google.mobileCode({ hasConsented: true }));
+    expect([refused.status, ((await refused.json()) as any).error.code]).toEqual([409, "consent_required"]);
+    expect((await exchange(google.mobileCode())).status).toBe(200);
+  });
+
+  test("connected apps lead back to the school settings", async () => {
+    const { token } = await signInMobile();
+    const response = await call("GET", "/connectors", { cookie: "__Host-paperless_mobile=" + token });
+    expect([response.status, response.headers.get("location")]).toEqual([302, "/school/settings"]);
+  });
+
+  test("an address is turned away after 20 bad codes, without affecting others", async () => {
+    for (let i = 0; i < 20; i++) expect((await exchange("invalid", "attacker")).status).toBe(401);
+    const refused = await exchange(google.mobileCode(), "attacker");
+    expect([refused.status, refused.headers.get("retry-after")]).toEqual([429, "60"]);
+    expect((await exchange(google.mobileCode(), "school")).status).toBe(200);
   });
 
   test("invalid codes, unverified identities, disallowed addresses and incomplete consent are refused", async () => {
