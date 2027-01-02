@@ -76,6 +76,13 @@ Who is signed in and which schools they may open are remembered for up to 30 sec
 school records only. Signing out or losing access takes effect at once on the server instance that handled it and
 within 30 seconds on others. Changes always check the database.
 
+A month's meal account starts from the closing balance of an earlier month, kept in `meal_balances`. Database triggers drop
+the balances from a month on when its attendance, stock, menu or holidays change, whoever changes them. The table can be
+emptied at any time. Raise `BALANCE_VERSION` when the calculation or `DEFAULT_NORMS` changes.
+
+One instance works on 20 requests at a time (`MAX_REQUESTS`) and answers 503 to more; the pages try reading again by
+themselves. On Vercel each request logs its route, status and milliseconds.
+
 ## Answer suggestions (optional, not configured)
 
 The artifact can fill in missing answers and double-check the key with Claude. The app doesn't do

@@ -5,6 +5,8 @@ import { createApp, type App } from "../src/application.ts";
 import { loadConfig, type Config } from "../src/config.ts";
 import type { Report } from "../src/documents/report.ts";
 import { addDays, today } from "../src/school/calendar.ts";
+import { SchoolRecords } from "../src/school/store.ts";
+import type { Balance } from "../src/school/meals/accounts.ts";
 import { DEFAULT_NORMS } from "../src/school/meals/defaultNorms.ts";
 import { mockEnv, startMockGoogle, type MockGoogle } from "./mockGoogle.ts";
 
@@ -331,6 +333,116 @@ describe("closing a class and the activity log", () => {
       before = String(page.at(-1).id);
     }
     expect(corrections.at(-1)).toMatchObject({ before: { present: 28 }, after: { present: 25 } });
+  });
+});
+
+describe("stored meal balances", () => {
+  const MONTHS = ["2026-08", "2026-09", "2026-10", "2026-11", "2026-12"];
+  let book: string;
+  let id: string;
+  let classes: { id: string; grade: number; section: string; enrolled: number }[];
+  const db = () => app.store.sql;
+  const meals = (month: string) => ok("GET", `${book}/meals?month=${month}`);
+  const stored = async () => (await db()`SELECT to_char(month, 'YYYY-MM') AS month FROM meal_balances WHERE school_id = ${id} ORDER BY month`).map((row: { month: string }) => row.month);
+
+  beforeAll(async () => {
+    id = (await ok("POST", "/api/schools", { name: "Balances" })).school.id;
+    book = `/api/schools/${id}`;
+    for (const grade of [4, 5, 6]) await ok("POST", book + "/classes", { grade, section: "", enrolled: 30 });
+    classes = (await ok("GET", book)).classes;
+  });
+
+  test("any change to past records gives the same accounts as adding everything up again", async () => {
+    let seed = 20270102;
+    const random = (below: number) => (seed = (seed * 48271) % 2147483647) % below;
+    const pick = <T>(list: T[]) => list[random(list.length)]!;
+    const day = () => `${pick(MONTHS)}-${String(1 + random(28)).padStart(2, "0")}`;
+    const stock: string[] = [];
+    const entry = () => ({ classGroup: pick(["1-5", "6-8"]), date: day(), kind: pick(["received", "purchased", "spoiled"]), quantities: { rice: 1 + random(300) / 4, turDal: random(40) / 8 } });
+    const attendance = async () => {
+      const present = random(31);
+      await call("PUT", book + "/attendance", { date: day(), entries: classes.map(({ id: classId }) => (random(6) ? { classId, present, absent: 30 - present } : { classId, present: null, absent: null })) });
+    };
+    const changes: (() => Promise<unknown>)[] = [
+      attendance,
+      attendance,
+      attendance,
+      async () => {
+        const added = crypto.randomUUID();
+        if ((await call("POST", book + "/meals/stock", { ...entry(), id: added })).ok) stock.push(added);
+      },
+      () => call("PUT", `${book}/meals/stock/${pick(stock)}`, entry()),
+      () => call("DELETE", `${book}/meals/stock/${stock.splice(random(stock.length), 1)[0]}`),
+      () => call("PUT", `${book}/days/${day()}`, { dish: random(4) ? pick(DEFAULT_NORMS.dishes).name : null }),
+      () => call("DELETE", `${book}/days/${day()}`),
+      () => {
+        const dishes = DEFAULT_NORMS.dishes.map((dish) => ({ ...dish, gramsPerChild: { "1-5": { ...dish.gramsPerChild["1-5"], rice: 50 + random(100) }, "6-8": dish.gramsPerChild["6-8"] } }));
+        return call("PUT", book + "/meals/norms", { month: pick(MONTHS), norms: { ...DEFAULT_NORMS, dishes }, isOnlyThisMonth: !!random(2) });
+      },
+      () => {
+        const schoolClass = classes[1]!;
+        schoolClass.grade = schoolClass.grade === 5 ? 7 : 5;
+        return call("PUT", `${book}/classes/${schoolClass.id}`, { grade: schoolClass.grade, section: "", enrolled: 30 });
+      },
+      () => db()`UPDATE class_attendance SET present = absent, absent = present WHERE school_id = ${id} AND date = ${day()}::date`,
+    ];
+    // Every day is marked to begin with, so that each change counts.
+    await db()`
+      INSERT INTO class_attendance (school_id, class_id, date, enrolled, present, absent)
+      SELECT school_id, id, day::date, 30, 20, 10 FROM school_classes, generate_series('2026-08-01'::date, '2026-12-31'::date, '1 day') day
+      WHERE school_id = ${id} AND extract(dow FROM day) <> 0`;
+    let kept = 0;
+    for (let i = 0; i < 250; i++) {
+      await pick(changes)();
+      const months = [pick(MONTHS), pick(MONTHS)];
+      const quick = await Promise.all(months.map(meals));
+      kept += (await stored()).length;
+      const before = await db()`DELETE FROM meal_balances WHERE school_id = ${id} RETURNING *`;
+      for (const [at, month] of months.entries()) {
+        await db()`DELETE FROM meal_balances WHERE school_id = ${id}`;
+        expect(quick[at]).toEqual(await meals(month));
+      }
+      // Go on with the balances there were, so that wrong ones would be carried along.
+      await db()`DELETE FROM meal_balances WHERE school_id = ${id}`;
+      for (const row of before) await db()`INSERT INTO meal_balances (school_id, month, calc_version, closing) VALUES (${id}, ${row.month}, ${row.calc_version}, ${JSON.stringify(row.closing)}::text::jsonb)`;
+    }
+    expect(kept).toBeGreaterThan(250);
+  }, 60_000);
+
+  test("a change drops the balances from its month on, and only those", async () => {
+    await call("DELETE", `${book}/days/2026-10-07`);
+    for (const month of MONTHS) await meals(month);
+    await meals("2027-01");
+    expect(await stored()).toEqual(MONTHS);
+    await ok("POST", book + "/meals/stock", { classGroup: "1-5", date: "2026-10-09", kind: "received", quantities: { rice: 1 } });
+    expect(await stored()).toEqual(["2026-08", "2026-09"]);
+  });
+
+  test("a balance from records that have changed since, or are changing now, isn't kept", async () => {
+    await db()`DELETE FROM meal_balances WHERE school_id = ${id}`;
+    const [{ epoch }] = await db()`SELECT balance_epoch::int AS epoch FROM schools WHERE id = ${id}`;
+    const records = new SchoolRecords(db(), id, (await app.store.getUserByEmail("teacher@example.com"))!);
+    const balance = { "1-5": {}, "6-8": {} } as Balance;
+    await db().begin(async (tx) => {
+      await tx`SELECT 1 FROM schools WHERE id = ${id} FOR NO KEY UPDATE`;
+      await records.keepBalance("2026-08", balance, epoch);
+    });
+    expect(await stored()).toEqual([]);
+    await ok("POST", book + "/meals/stock", { classGroup: "1-5", date: "2026-08-03", kind: "received", quantities: { rice: 1 } });
+    await records.keepBalance("2026-08", balance, epoch);
+    expect(await stored()).toEqual([]);
+    await records.keepBalance("2026-08", balance, epoch + 1);
+    expect(await stored()).toEqual(["2026-08"]);
+    await db()`DELETE FROM meal_balances WHERE school_id = ${id}`;
+  });
+
+  test("a school with balances can be deleted", async () => {
+    await meals("2026-12");
+    await db()`DELETE FROM school_audit_log WHERE school_id = ${id}`;
+    await db()`DELETE FROM class_attendance WHERE school_id = ${id}`;
+    await meals("2026-12");
+    await db()`DELETE FROM schools WHERE id = ${id}`;
+    expect(await stored()).toEqual([]);
   });
 });
 

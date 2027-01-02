@@ -571,7 +571,7 @@ describe("graceful errors", () => {
     const results = await Promise.allSettled(stores.map((s) => s.migrate()));
     expect(results.every((r) => r.status === "fulfilled")).toBe(true);
     const appliedOnce = results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
-    expect(appliedOnce.sort()).toEqual(["001_init.sql", "002_short_url.sql", "003_oauth.sql", "004_school.sql"]);
+    expect(appliedOnce.sort()).toEqual(["001_init.sql", "002_short_url.sql", "003_oauth.sql", "004_school.sql", "005_meal_balances.sql"]);
     await Promise.all(stores.map((s) => s.close()));
     const cleanup = new SQL(DB_URL);
     await cleanup.unsafe("DROP SCHEMA race CASCADE");

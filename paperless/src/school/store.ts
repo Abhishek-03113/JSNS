@@ -7,7 +7,7 @@ import type { AttendanceRecord, SchoolClass } from "./attendance.ts";
 import { firstDateOf } from "./calendar.ts";
 import { schoolError, type ClassInput, type SchoolInput } from "./input.ts";
 import type { MessageKey } from "./i18n.ts";
-import type { StockEntry } from "./meals/accounts.ts";
+import { BALANCE_VERSION, type Balance, type StockEntry } from "./meals/accounts.ts";
 import { DEFAULT_WEEK_ORDER, type MealNorms } from "./meals/norms.ts";
 import type { StaffMember } from "./profile.ts";
 
@@ -40,6 +40,21 @@ export interface AttendanceChange {
 export interface NormsRecord {
   fromMonth: string;
   norms: MealNorms;
+}
+export interface MealBook {
+  classes: ClassRecord[];
+  /** The month's attendance. */
+  records: AttendanceRecord[];
+  firstRecordDate: string | null;
+  changes: DayChange[];
+  /** Children present in the months before, back to the stored balance. */
+  earlier: { date: string; grade: number; present: number }[];
+  /** Oldest first. */
+  stockEntries: StockRecord[];
+  norms: NormsRecord[];
+  /** The latest stored balance of a month before this one. */
+  balance: { month: string; closing: Balance } | null;
+  epoch: number;
 }
 export type AuditSubject = MessageKey extends infer K ? (K extends `subject.${infer S}` ? S : never) : never;
 export interface AuditEntry {
@@ -157,6 +172,49 @@ export class SchoolRecords {
       first: this.firstAttendanceQuery(),
     });
     return { ...book, firstRecordDate: first[0]!.date };
+  }
+
+  /**
+   * What a month's meal account is worked out from. History goes back only to the latest stored balance, and
+   * earlier attendance comes added up by grade. The epoch is read with the records, which `keepBalance` relies on.
+   */
+  async mealBook(from: string, to: string): Promise<MealBook> {
+    const stored = this.sql`FROM meal_balances WHERE school_id = ${this.schoolId} AND calc_version = ${BALANCE_VERSION} AND month < ${from}::date`;
+    const since = this.sql`coalesce((SELECT max(month) + interval '1 month' ${stored})::date, '-infinity'::date)`;
+    const { first, norms, balance, epoch, ...book } = await this.together<
+      Pick<MealBook, "classes" | "records" | "changes" | "earlier" | "stockEntries" | "norms"> & { first: { date: string | null }[]; balance: NonNullable<MealBook["balance"]>[]; epoch: { epoch: number }[] }
+    >({
+      classes: this.classesQuery(),
+      records: this.attendanceQuery(from, to),
+      first: this.firstAttendanceQuery(),
+      changes: this.sql`SELECT date::text, dish FROM school_days WHERE school_id = ${this.schoolId} AND date >= ${since} AND date <= ${to}::date`,
+      earlier: this.sql`
+        SELECT a.date::text, c.grade::int, sum(a.present)::int AS present FROM class_attendance a JOIN school_classes c ON c.id = a.class_id
+        WHERE a.school_id = ${this.schoolId} AND a.date >= ${since} AND a.date < ${from}::date GROUP BY a.date, c.grade`,
+      stockEntries: this.sql`
+        SELECT id, class_group AS "classGroup", date::text, kind, quantities FROM meal_stock_entries
+        WHERE school_id = ${this.schoolId} AND date >= ${since} AND date <= ${to}::date ORDER BY date, created_at`,
+      norms: this.normsQuery(),
+      balance: this.sql`SELECT to_char(month, 'YYYY-MM') AS month, closing ${stored} ORDER BY meal_balances.month DESC LIMIT 1`,
+      epoch: this.sql`SELECT balance_epoch::int AS epoch FROM schools WHERE id = ${this.schoolId}`,
+    });
+    return { ...book, norms: withWeekOrder(norms), firstRecordDate: first[0]!.date, balance: balance[0] ?? null, epoch: epoch[0]!.epoch };
+  }
+
+  /**
+   * Keeps a month's closing balance, unless a record has changed since the book it came from was read or is being
+   * changed now: changes hold the school's row until they commit. Left out, it is simply worked out again.
+   */
+  async keepBalance(month: string, closing: Balance, epoch: number) {
+    try {
+      await this.sql`
+        WITH school AS (SELECT id FROM schools WHERE id = ${this.schoolId} AND balance_epoch = ${epoch} FOR NO KEY UPDATE SKIP LOCKED)
+        INSERT INTO meal_balances (school_id, month, calc_version, closing)
+        SELECT id, ${firstDateOf(month)}::date, ${BALANCE_VERSION}, ${JSON.stringify(closing)}::text::jsonb FROM school
+        ON CONFLICT (school_id, month) DO UPDATE SET calc_version = excluded.calc_version, closing = excluded.closing`;
+    } catch (error) {
+      console.error("A closing balance couldn't be kept:", error);
+    }
   }
 
   async log(subject: AuditSubject, before: unknown, after: unknown) {
@@ -313,9 +371,6 @@ export class SchoolRecords {
   private firstAttendanceQuery() {
     return this.sql`SELECT min(date)::text AS date FROM class_attendance WHERE school_id = ${this.schoolId}`;
   }
-  async firstAttendanceDate(): Promise<string | null> {
-    return (await this.firstAttendanceQuery())[0].date;
-  }
 
   /** One statement saves, clears and logs every class, so the school is locked for one trip however many there are. */
   async changeAttendance(changes: AttendanceChange[]) {
@@ -358,12 +413,13 @@ export class SchoolRecords {
     await this.log("day", before, dish === undefined ? null : { date, dish });
   }
 
+  private normsQuery() {
+    return this.sql`
+      SELECT to_char(from_month, 'YYYY-MM') AS "fromMonth", norms FROM meal_norms WHERE school_id = ${this.schoolId} ORDER BY from_month`;
+  }
   /** Oldest first. */
   async norms(): Promise<NormsRecord[]> {
-    const rows = [...(await this.sql`
-      SELECT to_char(from_month, 'YYYY-MM') AS "fromMonth", norms FROM meal_norms WHERE school_id = ${this.schoolId} ORDER BY from_month`)] as NormsRecord[];
-    // Norms saved before weeks could be chosen have no order.
-    return rows.map(({ fromMonth, norms }) => ({ fromMonth, norms: { ...norms, weekOrder: norms.weekOrder ?? DEFAULT_WEEK_ORDER } }));
+    return withWeekOrder([...(await this.normsQuery())] as NormsRecord[]);
   }
 
   async setNorms(fromMonth: string, before: MealNorms, norms: MealNorms) {
@@ -371,12 +427,6 @@ export class SchoolRecords {
       INSERT INTO meal_norms (school_id, from_month, norms) VALUES (${this.schoolId}, ${firstDateOf(fromMonth)}::date, ${JSON.stringify(norms)}::jsonb)
       ON CONFLICT (school_id, from_month) DO UPDATE SET norms = excluded.norms`;
     await this.log("norms", before, { fromMonth, ...norms });
-  }
-
-  async stockEntries(to: string): Promise<StockRecord[]> {
-    return [...(await this.sql`
-      SELECT id, class_group AS "classGroup", date::text, kind, quantities FROM meal_stock_entries
-      WHERE school_id = ${this.schoolId} AND date <= ${to}::date ORDER BY date, created_at`)] as StockRecord[];
   }
 
   async addStockEntry(entry: StockEntry, id: string) {
@@ -424,6 +474,9 @@ export class SchoolRecords {
     }
   }
 }
+
+/** Norms saved before weeks could be chosen have no order. */
+const withWeekOrder = (history: NormsRecord[]) => history.map(({ fromMonth, norms }) => ({ fromMonth, norms: { ...norms, weekOrder: norms.weekOrder ?? DEFAULT_WEEK_ORDER } }));
 
 /** Nothing to write, and nothing for the activity log. */
 const isUnchanged = <T extends object>(before: T, next: T) => Object.entries(next).every(([key, value]) => isDeepStrictEqual(before[key as keyof T], value));

@@ -65,10 +65,20 @@ export interface MealAccount {
   groups: ByClassGroup<GroupAccount>;
 }
 
+/**
+ * Raise it when the same records would give another closing balance: a change to the calculation here, to
+ * DEFAULT_NORMS or to the class groups. Stored balances of an older version are then ignored.
+ */
+export const BALANCE_VERSION = 1;
+export type Balance = ByClassGroup<ItemTotals>;
+export const closingOf = (account: MealAccount): Balance => byClassGroup((group) => account.groups[group].closing);
+
 /** What the accounts are worked out from. */
 export interface MealRecords {
-  /** Earliest month with any stock or attendance. */
+  /** The month to start from: the earliest with any stock or attendance, or the one after `carried`. */
   firstMonth: string;
+  /** The balance at the start of the first month, when it is known. */
+  carried?: Balance;
   stockEntries: StockEntry[];
   normsFor(month: string): MealNorms;
   /** undefined when the plan was followed, null for a holiday. */
@@ -84,15 +94,15 @@ export const roundNoise = (n: number) => Math.round(n * 1e8) / 1e8 || 0;
 
 /** Works out a month, carrying balances forward from the first month on record. */
 export function mealAccount(records: MealRecords, month: string): MealAccount {
-  let opening = byClassGroup(() => NOTHING);
+  let opening = records.carried ?? byClassGroup(() => NOTHING);
   for (let current = records.firstMonth < month ? records.firstMonth : month; ; current = addMonths(current, 1)) {
     const account = accountMonth(records, current, opening);
     if (current === month) return account;
-    opening = byClassGroup((group) => account.groups[group].closing);
+    opening = closingOf(account);
   }
 }
 
-function accountMonth(records: MealRecords, month: string, carried: ByClassGroup<ItemTotals>): MealAccount {
+function accountMonth(records: MealRecords, month: string, carried: Balance): MealAccount {
   const norms = records.normsFor(month);
   const days = datesOfMonth(month).map((date): MealDay => {
     const planned = plannedDish(norms, date);
