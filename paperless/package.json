@@ -9,7 +9,6 @@
     "start": "bun run embed && bun run src/index.ts",
     "dev": "bun run embed && bun --watch run src/index.ts",
     "dev:mock": "bun run embed && bun run scripts/dev-mock.ts",
-    "setup:executor": "bun run scripts/setup-executor.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit"
   },

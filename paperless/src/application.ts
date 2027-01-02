@@ -5,7 +5,7 @@ import { pkceChallenge, randomToken, Sealer } from "./crypto.ts";
 import { Store, type ApiToken, type FormRecord, type FormStatus, type User } from "./db.ts";
 import { answerProviderFromEnv, type AnswerProvider } from "./answers.ts";
 import { AppError, busyError } from "./errors.ts";
-import { AppsScriptClient, scriptEditorUrl, STANDALONE_MANIFEST } from "./google/appsScript.ts";
+import { AppsScriptClient } from "./google/appsScript.ts";
 import { authorizeUrl, exchangeCode, exchangeMobileCode, fetchProfile, missingScopes, revoke, TokenService } from "./google/oauth.ts";
 import { cookie, errorResponse, isDatabaseUnavailable, json, parseCookies, readJson, redirect, Router } from "./http.ts";
 import { PAGES, statusPage, wantsHtml } from "./web/errorPage.ts";
@@ -70,8 +70,6 @@ export function formJson(f: FormRecord, full = false) {
     responseCount: f.response_count,
     acceptingResponses: f.accepting_responses,
     statsUpdatedAt: iso(f.stats_updated_at),
-    scriptProjectId: f.script_project_id,
-    scriptEditUrl: f.script_project_id ? scriptEditorUrl(f.script_project_id) : null,
     createdAt: iso(f.created_at),
     updatedAt: iso(f.updated_at),
     ...(full ? { payload: f.payload, script: f.script_source } : {}),
@@ -353,23 +351,6 @@ function buildRouter(cfg: Config) {
     const f = await ownForm(ctx, user, p.id!);
     if (f.status === "created") throw new AppError(409, "already_created", "This form was already created. Running again would make a second copy.");
     return json({ form: formJson(await runCreate(ctx, user, f)) });
-  });
-
-  // Saves the form's standalone script as an Apps Script project in the user's Drive.
-  r.on("POST", "/api/forms/:id/script-project", async (_req, p, ctx) => {
-    const user = requireAuth(ctx);
-    const f = await ownForm(ctx, user, p.id!);
-    const token = await ctx.tokens.accessToken(user);
-    let scriptId = f.script_project_id;
-    if (!scriptId) {
-      scriptId = (await ctx.script.createProject(token, f.title + " (form script)")).scriptId;
-      await ctx.store.setScriptProject(f.id, scriptId);
-    }
-    await ctx.script.updateContent(token, scriptId, [
-      { name: "Code", type: "SERVER_JS", source: f.script_source },
-      { name: "appsscript", type: "JSON", source: STANDALONE_MANIFEST },
-    ]);
-    return json({ form: formJson((await ctx.store.getForm(user.id, f.id))!), scriptEditUrl: scriptEditorUrl(scriptId) });
   });
 
   r.on("DELETE", "/api/forms/:id", async (_req, p, ctx) => {
