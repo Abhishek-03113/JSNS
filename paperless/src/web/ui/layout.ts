@@ -1,11 +1,12 @@
 /* Pieces pages are put together from. */
 import { button, linkTo } from "./button.ts";
-import { box, el, nest, row, type Content } from "./dom.ts";
+import { box, el, nest, type Content } from "./dom.ts";
 
 export function panel(title?: string, ...content: Content[]): HTMLElement {
   return nest(el("section", "panel section"), title ? el("h2", undefined, title) : null, ...content);
 }
-export const pageHead = (title: string, ...actions: Content[]) => box("page-head", el("h1", "page-title", title), actions.length ? row(...actions) : null);
+/** The heading of a page the main menu already names. It is only read out. */
+export const hiddenTitle = (text: string) => el("h1", "sr-only", text);
 /** A heading or sentence on the left and what belongs to it on the right. */
 export const headRow = (...content: Content[]) => box("field-head", ...content);
 export const sectionTitle = (text: string) => el("h2", "section-title", text);

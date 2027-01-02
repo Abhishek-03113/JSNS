@@ -4,7 +4,7 @@ import type { MessageKey } from "../../school/i18n.ts";
 import { linkTo } from "../ui/button.ts";
 import { box, el, nest } from "../ui/dom.ts";
 import { createForm } from "../ui/form.ts";
-import { chip, pageHead } from "../ui/layout.ts";
+import { chip, hiddenTitle } from "../ui/layout.ts";
 import { loadInto, skeletonLines } from "../ui/loading.ts";
 import { activity } from "./activity.ts";
 import { classesTable, openClasses } from "./classes.ts";
@@ -83,7 +83,7 @@ export const settings =
     apps.className = "setting-link";
     nest(apps, nest(el("span", "grow"), el("b", undefined, t("nav.apps")), el("br"), el("span", "hint", t("settings.appsWhy"))), el("span", undefined, "›"));
     list.append(apps);
-    host.append(pageHead(t("nav.settings")), list);
+    host.append(hiddenTitle(t("nav.settings")), list);
   };
 
 function profileForm(page: SchoolPage, host: HTMLElement) {

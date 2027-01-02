@@ -10,7 +10,7 @@ import { openDialog } from "../ui/dialog.ts";
 import { box, el, nest, type Content } from "../ui/dom.ts";
 import { datePicker } from "../ui/datePicker.ts";
 import { labelled, selectInput } from "../ui/field.ts";
-import { chip, disclosure, headRow, hint, pageHead, panel, sectionTitle } from "../ui/layout.ts";
+import { chip, disclosure, headRow, hiddenTitle, hint, panel, sectionTitle } from "../ui/layout.ts";
 import { loadInto, skeletonLines } from "../ui/loading.ts";
 import { table } from "../ui/table.ts";
 import { trendChart } from "../ui/trendChart.ts";
@@ -74,7 +74,7 @@ export const reports: Section = async (page, host) => {
     const title = el("h2", undefined, t(group.label));
     return panel(undefined, headRow(nest(box("row report-period"), title, group.picker(page, t(group.label))), status), box("rows", ...offered.map((listing) => reportRow(page, listing))));
   });
-  nest(host, pageHead(t("nav.reports")), tipFor(page, "reports"), ...groups, trend(page));
+  nest(host, hiddenTitle(t("nav.reports")), tipFor(page, "reports"), ...groups, trend(page));
 };
 
 function reportRow(page: SchoolPage, { name, title, period }: ReportListing): HTMLElement {
