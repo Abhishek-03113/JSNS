@@ -373,14 +373,16 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; margin: 0; }
 .tour-pointer { position: absolute; left: -11px; top: -11px; z-index: 30; width: 22px; height: 22px; border: 2px solid #fff; border-radius: 50%; background: var(--blue); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); transform: translate(40px, 60px); transition: transform 700ms var(--ease), box-shadow 150ms var(--ease); }
 .tour-pointer.down { box-shadow: 0 0 0 10px rgba(58, 111, 220, 0.3); }
 
-/* Dishes and recipes */
-.recipes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 16px; }
-.recipes .panel { justify-content: space-between; }
-.recipes .section-title { margin-bottom: 4px; }
-.recipe-add { width: auto; margin-top: 12px; }
-@media (max-width: 560px) { .recipe-sheet .input.count { width: 58px; padding: 0 8px; } .recipe-sheet .data-table th, .recipe-sheet .data-table td { padding: 6px; } }
+/* Dishes */
+.dishes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 16px; }
+.dishes .panel { justify-content: space-between; }
+.dishes .section-title { margin-bottom: 4px; }
+.dish-items { margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0 16px; }
+.dish-items legend { padding: 0 0 4px; font: 500 15px/20px var(--sans); }
+.dish-items .check { min-height: 44px; }
+.dish-items .check input { width: 20px; height: 20px; }
 
-/* Grain stock: a wide sheet like the register, and a card for each item on phones */
+/* Stock: a wide sheet like the register, and a card for each item on phones */
 .stock-sheet .input.count { width: 84px; }
 .stock-box { display: inline-flex; align-items: center; gap: 6px; }
 @media (max-width: 860px) {
@@ -394,8 +396,8 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; margin: 0; }
   .stock-sheet td:first-child::before { content: none; }
   .stock-sheet .input.count { width: 100%; }
   .stock-box { width: 100%; }
-  .stock-foot { position: sticky; bottom: 0; z-index: 5; margin-inline: -16px; padding: 10px 16px; background: var(--ground); border-top: 1px solid var(--line); }
-  .stock-foot .hint { display: none; }
+  .save-foot { position: sticky; bottom: 0; z-index: 5; margin-inline: -16px; padding: 10px 16px; background: var(--ground); border-top: 1px solid var(--line); }
+  .save-foot .hint { display: none; }
 }
 
 /* Hero: sign-in and the empty home screen. The visual is the page's one rich moment. */

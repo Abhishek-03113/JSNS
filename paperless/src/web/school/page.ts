@@ -9,7 +9,7 @@ import { api, ApiError, el, toast } from "../lib/ui.ts";
 /** The day, month and report periods on screen. Kept while moving between sections. */
 export interface Shown {
   date: string;
-  /** Shared by the menu, the grain stock and the amounts. */
+  /** Shared by the menu, the stock and the amounts. */
   month: string;
   periods: Record<ReportPeriod, string>;
 }
@@ -166,7 +166,7 @@ export const chip = (text: string, tone: "" | "warn" | "done" = "") => el("span"
 /** What the weekly menus are called. */
 export const MENU_LETTERS: Record<Language, string[]> = { en: ["A", "B", "C", "D", "E", "F"], mr: ["अ", "ब", "क", "ड", "इ", "फ"] };
 
-const MEAL_PAGES = { meals: "nav.meals", recipes: "nav.recipes", stock: "nav.stock", amounts: "nav.amounts" } as const satisfies Record<string, MessageKey>;
+const MEAL_PAGES = { meals: "nav.meals", dishes: "nav.dishes", stock: "nav.stock", amounts: "nav.amounts" } as const satisfies Record<string, MessageKey>;
 /** Heading of the meal pages: the links between them and the month they show. */
 export function mealsHead(page: SchoolPage, current: keyof typeof MEAL_PAGES): HTMLElement {
   const { t } = page;

@@ -249,9 +249,9 @@ export const menu: Section = async (page, host) => {
     split.append(side, main);
     const title = el("div", "row");
     title.append(el("h2", "section-title", t("menu.dishes")), isReadyMade() ? chip(t("key.readyTag")) : chip(t("key.changedTag"), "done"));
-    const recipes = el("a", "link", t("meals.addDish"));
-    recipes.href = "/school/recipes";
-    title.append(recipes);
+    const addDish = el("a", "link", t("dishes.add"));
+    addDish.href = "/school/dishes";
+    title.append(addDish);
     show(body, split, title, menuCards(), ...monthTable(), ...saveBar());
   }
 

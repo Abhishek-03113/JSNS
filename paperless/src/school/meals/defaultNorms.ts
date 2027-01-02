@@ -1,5 +1,5 @@
 /** The norms of the school's own workbook (प्रमाण sheets), in force from 1 June 2025. A school starts with these. */
-import { byClassGroup, type ByClassGroup } from "../attendance.ts";
+import { byClassGroup, type ByClassGroup, type ClassGroupKey } from "../attendance.ts";
 import { DEFAULT_WEEK_ORDER, PULSES, type Dish, type FoodItem, type MealNorms, type Quantities } from "./norms.ts";
 
 const SPICES: ByClassGroup<Quantities> = {
@@ -15,6 +15,13 @@ export const STANDARD_ALLOWANCE = byClassGroup<Quantities>((group) => ({
   ...Object.fromEntries(PULSES.map((pulse) => [pulse, PULSE[group]])),
   ...SPICES[group],
 }));
+
+/** Grams of an item on one plate, the same for every dish that uses it. null when older records have dishes that differ. */
+export function rationOf(norms: MealNorms, group: ClassGroupKey, item: FoodItem): number | null {
+  const amounts = new Set(norms.dishes.flatMap((dish) => dish.gramsPerChild[group][item] ?? []));
+  if (amounts.size > 1) return null;
+  return [...amounts][0] ?? norms.allowance?.[group][item] ?? STANDARD_ALLOWANCE[group][item]!;
+}
 
 const RICE_KHEER = "तांदळाची खीर";
 const NACHNI = "नाचणी सत्व";

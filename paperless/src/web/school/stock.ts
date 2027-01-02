@@ -1,4 +1,4 @@
-/* The month's grain, laid out like the register: last month's balance, what came and went, and what is left, in kilograms. */
+/* The month's stock, laid out like the register: last month's balance, what came and went, and what is left, in kilograms. */
 import { CLASS_GROUP_KEYS, type ClassGroupKey } from "../../school/attendance.ts";
 import { firstDateOf, formatDate, lastDateOf, today } from "../../school/calendar.ts";
 import type { MessageKey } from "../../school/i18n.ts";
@@ -191,7 +191,7 @@ function groupStock(page: SchoolPage, account: MealView["account"], group: Class
   }
   update();
 
-  const foot = el("div", "row stock-foot");
+  const foot = el("div", "row save-foot");
   foot.append(save, note);
   const extras = el("div", "row");
   if (column("received").saved) extras.append(button(t("stock.another"), () => choose("received", blank())));

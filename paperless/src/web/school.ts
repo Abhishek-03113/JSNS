@@ -5,9 +5,9 @@ import type { SchoolListing } from "../school/store.ts";
 import { showLanguage, storedLanguage, storeLanguage } from "./lib/language.ts";
 import { $, api, el, initShell, markNav } from "./lib/ui.ts";
 import { amounts } from "./school/amounts.ts";
+import { dishes } from "./school/dishes.ts";
 import { menu } from "./school/menu.ts";
 import { button, errorText, openPage, panel, type Section } from "./school/page.ts";
-import { recipes } from "./school/recipes.ts";
 import { reports } from "./school/reports.ts";
 import { SETTINGS, settings, type SettingName } from "./school/settings.ts";
 import { classesStep, nameStep, readyStep, stockStep } from "./school/setup.ts";
@@ -23,7 +23,7 @@ interface Place {
 const PLACES: Record<string, Place> = {
   today: { nav: "today", title: "nav.dashboard", draw: today },
   meals: { nav: "meals", title: "nav.meals", draw: menu },
-  recipes: { nav: "meals", title: "nav.recipes", draw: recipes },
+  dishes: { nav: "meals", title: "nav.dishes", draw: dishes },
   stock: { nav: "meals", title: "nav.stock", draw: stock },
   amounts: { nav: "meals", title: "nav.amounts", draw: amounts },
   reports: { nav: "reports", title: "nav.reports", draw: reports },

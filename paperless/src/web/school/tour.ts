@@ -69,16 +69,16 @@ const CLIPS: Clip[] = [
     ],
   },
   {
-    title: "tour.recipeTitle",
-    captions: ["tour.recipe1", "tour.recipe2", "tour.recipe3", "tour.recipe4"],
+    title: "tour.dishTitle",
+    captions: ["tour.dish1", "tour.dish2", "tour.dish3", "tour.dish4"],
     start: "meals",
     steps: [
-      { caption: 0, at: '.tab[href="/school/recipes"]', goTo: "recipes" },
+      { caption: 0, at: '.tab[href="/school/dishes"]', goTo: "dishes" },
       { caption: 1, at: key("add"), isPress: true },
-      { caption: 1, at: key("recipe name"), type: "टोमॅटो भात" },
-      { caption: 2, at: key("add item"), choose: "turDal" },
+      { caption: 1, at: key("dish name"), type: "टोमॅटो भात" },
+      { caption: 2, at: key("item turDal"), isPress: true },
       { caption: 3, at: key("save"), isPress: true },
-      { caption: 3, at: ".recipes > :last-child" },
+      { caption: 3, at: ".dishes > :last-child" },
     ],
   },
   {
