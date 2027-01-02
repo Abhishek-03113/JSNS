@@ -32,10 +32,7 @@ export function errorPage(o: ErrorPageOptions): Response {
 <title>${esc(o.title.replace(/\.$/, ""))} · ${APP_NAME}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@500&family=Inter:wght@400;500&display=swap">
-<script type="module">
-  import { inject } from 'https://cdn.jsdelivr.net/npm/@vercel/analytics@2/dist/index.js';
-  inject();
-</script>
+<script defer src="/_vercel/insights/script.js"></script>
 <style>
 :root { --ground:#f8f8f8; --card:#efefef; --paper:#fffffd; --ink:#0f100d; --ink-button:#181614; --ink-title:#2b2b29; --ink-body:#6c6d6a; --ink-faint:#939393; --grey-button:#e6e6e4; --line:#e5e6e3;
   --serif:"EB Garamond", Garamond, "Times New Roman", serif; --sans:"Inter", -apple-system, system-ui, sans-serif; color-scheme: light; }

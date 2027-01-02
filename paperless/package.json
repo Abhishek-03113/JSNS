@@ -19,7 +19,6 @@
     "typescript": "^5.9.3"
   },
   "dependencies": {
-    "@vercel/analytics": "^2.0.1",
     "pdfkit": "0.17.2"
   }
 }
