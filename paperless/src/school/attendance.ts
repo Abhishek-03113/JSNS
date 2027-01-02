@@ -18,6 +18,7 @@ const byScope = <T>(make: (scope: Scope) => T) => Object.fromEntries(SCOPES.map(
 export const classGroupOf = (grade: number): ClassGroupKey | null => CLASS_GROUPS.find((group) => grade >= group.from && grade <= group.to)?.key ?? null;
 const isInScope = (grade: number, scope: Scope) => scope === "school" || classGroupOf(grade) === scope;
 
+export const MAX_GRADE = 12;
 /** One class and section. A class without sections is one of these with an empty section. */
 export interface SchoolClass {
   id: string;

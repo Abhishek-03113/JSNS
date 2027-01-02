@@ -12,9 +12,12 @@ Postgres (Supabase works) with its edit, student and response links.
 
 | Path | What it is |
 | --- | --- |
-| `/` | Sign-in when signed out. Signed in: the builder. Drop a `.docx`/`.txt` paper or paste text, check the answers in the scrolling review (tap an option to set it, Edit to fix text), set the form options, **Make form**, and get the edit and student links |
+| `/` | Sign-in when signed out. Signed in: Quizzes, the builder. Drop a `.docx`/`.txt` paper or paste text, check the answers in the scrolling review (tap an option to set it, Edit to fix text), set the form options, **Make form**, and get the edit and student links |
 | `/forms` | Read-only list of the forms made, with response counts, the two links, and each form's questions |
-| `/school` | School records: daily attendance by class, mid-day meal accounts, reports, classes, staff, profile and facilities. Marathi and English |
+| `/school` | Today: how many came in each class, and the meal worked out from it. A new school is set up here, followed by an optional tour |
+| `/school/meals`, `/school/stock`, `/school/amounts` | Meals: the month's menu, grain stock, and the grams and rates behind them |
+| `/school/reports` | Every register and report by month, day or school year, as PDF or Excel |
+| `/school/settings` | School: classes, details, staff, facilities, access and the history of changes. `/school/classes` and the like open one of them |
 | `/connectors` | The Claude connector URL and connected apps, and API tokens for scripts |
 
 The paper reader runs in the browser (`src/web/lib/mcq.ts`) and is a port of the
@@ -48,9 +51,10 @@ Rules worth knowing:
 - Present + absent must equal the class strength. The strength is stored with each entry, so later admissions don't change old days.
 - A class that wasn't marked is reported as missing. It is never counted as zero or as full attendance.
 - Plates served = children present. Use = plates × grams per child for the day's dish.
-- The menu has two week plans: weeks 1, 3 and 5 of the month follow the first, weeks 2, 4 and 6 the second. Weeks start on Sunday, and Sundays are holidays.
+- Each week of the month follows one of up to six weekly menus. By default weeks 1, 3 and 5 follow the first and weeks 2, 4 and 6 the second. Any day can differ. Weeks start on Sunday, and Sundays are holidays.
 - Stock is a list of dated entries. The closing balance carries into the next month unless a counted opening balance is entered.
-- Changed quantities and rates apply from a chosen month on. Earlier months keep theirs.
+- Changed menus, quantities and rates apply from a chosen month on, including to later months that have settings of their own. A menu can also be changed for one month only. Earlier months keep theirs.
+- On the school pages a white box is for the user to fill, plain text is worked out, and a grey field comes ready-made.
 - The academic year runs April to March.
 
 These rules came from a school's monthly workbook. `test/schoolRules.test.ts` holds them to figures that workbook

@@ -25,5 +25,6 @@ for (const language of LANGUAGES) {
 }
 draw(storedLanguage());
 
-const returnTo = params.get("return_to");
-if (returnTo?.startsWith("/") && !returnTo.startsWith("//")) $<HTMLAnchorElement>("go").href = "/auth/google?return_to=" + encodeURIComponent(returnTo);
+const asked = params.get("return_to");
+const returnTo = asked?.startsWith("/") && !asked.startsWith("//") ? asked : "/school";
+$<HTMLAnchorElement>("go").href = "/auth/google?return_to=" + encodeURIComponent(returnTo);

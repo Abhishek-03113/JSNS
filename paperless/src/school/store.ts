@@ -6,7 +6,7 @@ import { firstDateOf } from "./calendar.ts";
 import { schoolError, type ClassInput, type SchoolInput } from "./input.ts";
 import type { MessageKey } from "./i18n.ts";
 import type { StockEntry } from "./meals/accounts.ts";
-import type { MealNorms } from "./meals/norms.ts";
+import { DEFAULT_WEEK_ORDER, type MealNorms } from "./meals/norms.ts";
 import type { StaffMember } from "./profile.ts";
 
 export interface School extends SchoolInput {
@@ -265,8 +265,10 @@ export class SchoolRecords {
 
   /** Oldest first. */
   async norms(): Promise<NormsRecord[]> {
-    return [...(await this.sql`
+    const rows = [...(await this.sql`
       SELECT to_char(from_month, 'YYYY-MM') AS "fromMonth", norms FROM meal_norms WHERE school_id = ${this.schoolId} ORDER BY from_month`)] as NormsRecord[];
+    // Norms saved before weeks could be chosen have no order.
+    return rows.map(({ fromMonth, norms }) => ({ fromMonth, norms: { ...norms, weekOrder: norms.weekOrder ?? DEFAULT_WEEK_ORDER } }));
   }
 
   async setNorms(fromMonth: string, before: MealNorms, norms: MealNorms) {

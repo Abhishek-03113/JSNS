@@ -68,15 +68,38 @@ export async function changeDay(school: SchoolRecords, date: string, dish: strin
   await school.setDay(date, dish);
 }
 
-/** New norms take effect from a month until the next set. Dishes already cooked in that time must stay on the list. */
-export async function changeNorms(school: SchoolRecords, month: string, norms: MealNorms) {
+/**
+ * Changes the norms for one month, or from a month on. Whatever later months have of their own stays, apart
+ * from the parts changed here. Dishes already cooked in the month must stay on the list.
+ */
+export async function changeNorms(school: SchoolRecords, month: string, norms: MealNorms, isOnlyThisMonth = false) {
   const history = await school.norms();
-  const next = history.find((record) => record.fromMonth > month);
-  const lastDate = next ? lastDateOf(addMonths(next.fromMonth, -1)) : "2099-12-31";
+  const before = normsIn(history, month);
+  const later = history.filter((record) => record.fromMonth > month);
+  const nextMonth = addMonths(month, 1);
+  const lastDate = isOnlyThisMonth ? lastDateOf(month) : later[0] ? lastDateOf(addMonths(later[0].fromMonth, -1)) : "2099-12-31";
   const known = new Set(norms.dishes.map((dish) => dish.name));
   const cooked = await school.dayChanges(firstDateOf(month), lastDate);
   if (cooked.some((change) => change.dish !== null && !known.has(change.dish))) throw schoolError(409, "dish_in_use", "dishes");
-  await school.setNorms(month, normsIn(history, month), norms);
+  await school.setNorms(month, before, norms);
+  if (!isOnlyThisMonth) for (const record of later) await school.setNorms(record.fromMonth, record.norms, carryForward(before, norms, record.norms));
+  else if (later[0]?.fromMonth !== nextMonth) await school.setNorms(nextMonth, norms, before);
+}
+
+/** Puts what changed between two norms into those of a later month, which keeps any dish only it has. */
+export function carryForward(before: MealNorms, after: MealNorms, later: MealNorms): MealNorms {
+  const isChanged = (key: keyof MealNorms) => JSON.stringify(before[key]) !== JSON.stringify(after[key]);
+  const isMenuChanged = isChanged("weekPlans") || isChanged("weekOrder");
+  const [first, second] = isChanged("dishes") ? [after.dishes, later.dishes] : [later.dishes, isMenuChanged ? after.dishes : []];
+  const known = new Set(first.map((dish) => dish.name));
+  return {
+    effectiveFrom: isChanged("effectiveFrom") ? after.effectiveFrom : later.effectiveFrom,
+    dishes: [...first, ...second.filter((dish) => !known.has(dish.name))],
+    weekPlans: isMenuChanged ? after.weekPlans : later.weekPlans,
+    weekOrder: isMenuChanged ? after.weekOrder : later.weekOrder,
+    costPerPlate: isChanged("costPerPlate") ? after.costPerPlate : later.costPerPlate,
+    cookHonorarium: isChanged("cookHonorarium") ? after.cookHonorarium : later.cookHonorarium,
+  };
 }
 
 export interface MealView {

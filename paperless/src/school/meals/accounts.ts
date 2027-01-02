@@ -28,6 +28,8 @@ export interface MealDay {
   /** null is a holiday. */
   plannedDish: string | null;
   dish: string | null;
+  /** Set for this day, whatever the menu says. */
+  isChanged: boolean;
 }
 export interface DayUse {
   /** Children present, each served one plate. null when attendance wasn't marked. */
@@ -95,7 +97,7 @@ function accountMonth(records: MealRecords, month: string, carried: ByClassGroup
   const days = datesOfMonth(month).map((date): MealDay => {
     const planned = plannedDish(norms, date);
     const change = records.dishChangeOn(date);
-    return { date, plannedDish: planned, dish: change === undefined ? planned : change };
+    return { date, plannedDish: planned, dish: change === undefined ? planned : change, isChanged: change !== undefined };
   });
   return {
     month,

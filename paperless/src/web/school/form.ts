@@ -1,7 +1,7 @@
 /* Forms described by a list of fields, so every section asks for and checks things the same way. */
 import { el, toast } from "../lib/ui.ts";
 import type { Translate } from "../../school/i18n.ts";
-import { errorField, errorText, selectInput } from "./page.ts";
+import { disclosure, errorField, errorText, selectInput } from "./page.ts";
 
 export type FieldValue = string | number | boolean | null;
 export interface Field {
@@ -11,6 +11,8 @@ export interface Field {
   options?: { value: string; label: string }[];
   hint?: string;
   isRequired?: boolean;
+  /** Kept under `moreLabel` until asked for. */
+  isMore?: boolean;
   /** Smallest step of a number field; whole numbers when left out. */
   step?: string;
 }
@@ -58,11 +60,12 @@ function readControl(field: Field, control: Control): FieldValue {
   return text;
 }
 
-export function createForm(input: { fields: Field[]; values?: FormValues; t: Translate; submitLabel: string; onSubmit: (values: FormValues) => Promise<void>; onCancel?: () => void }): HTMLFormElement {
+export function createForm(input: { fields: Field[]; values?: FormValues; t: Translate; submitLabel: string; moreLabel?: string; onSubmit: (values: FormValues) => Promise<void>; onCancel?: () => void }): HTMLFormElement {
   const { fields, values = {}, t } = input;
   const form = el("form", "form-grid");
   form.noValidate = true;
   const controls = new Map<string, { control: Control; message: HTMLElement }>();
+  const more = el("div", "form-grid");
   for (const field of fields) {
     const wrap = el("div", "field" + (field.kind === "longText" ? " wide" : ""));
     const control = createControl(field, values[field.name] ?? null, t);
@@ -77,7 +80,12 @@ export function createForm(input: { fields: Field[]; values?: FormValues; t: Tra
     if (field.hint) wrap.append(el("span", "hint", field.hint));
     wrap.append(message);
     controls.set(field.name, { control, message });
-    form.append(wrap);
+    (field.isMore ? more : form).append(wrap);
+  }
+  if (more.childElementCount) {
+    const box = disclosure(input.moreLabel ?? "", more);
+    box.classList.add("wide");
+    form.append(box);
   }
   const foot = el("div", "row wide");
   const submit = el("button", "btn btn-primary", input.submitLabel);
@@ -96,6 +104,7 @@ export function createForm(input: { fields: Field[]; values?: FormValues; t: Tra
     if (!entry) return false;
     entry.message.textContent = text;
     entry.control.setAttribute("aria-invalid", "true");
+    entry.control.closest("details")?.setAttribute("open", "");
     entry.control.focus();
     return true;
   };

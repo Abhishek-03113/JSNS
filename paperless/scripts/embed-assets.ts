@@ -36,9 +36,10 @@ export async function renderAssets(): Promise<string> {
     "favicon.svg": asset(await read(join(web, "favicon.svg")), "image/svg+xml"),
   };
   for (const script of SCRIPTS) assets[script.replace(/\.ts$/, ".js")] = asset(await bundle(script), "text/javascript; charset=utf-8");
-  // Pages take the app's name from src/brand.ts and point at /assets/<name>?v=<hash>, so assets can be cached forever and still update.
+  // Signed-in pages share header.html. Pages take the app's name from src/brand.ts and point at /assets/<name>?v=<hash>, so assets can be cached forever and still update.
+  const header = await read(join(web, "header.html"));
   const versioned = (html: string) =>
-    html.replaceAll("{{APP_NAME}}", APP_NAME).replace(/\/assets\/([a-z0-9.-]+)(?=["'])/g, (m, name: string) => (assets[name] ? `/assets/${name}?v=${assets[name]!.hash}` : m));
+    html.replace("{{HEADER}}", header.trim()).replaceAll("{{APP_NAME}}", APP_NAME).replace(/\/assets\/([a-z0-9.-]+)(?=["'])/g, (m, name: string) => (assets[name] ? `/assets/${name}?v=${assets[name]!.hash}` : m));
   for (const page of PAGES) assets[page] = asset(versioned(await read(join(web, page))), "text/html; charset=utf-8");
   const migrationsDir = join(root, "migrations");
   const migrations = [];
