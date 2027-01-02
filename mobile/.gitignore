@@ -1,0 +1,11 @@
+node_modules/
+.gradle/
+build/
+local.properties
+*.keystore
+*.jks
+keystore.properties
+*.apk
+!package.json
+!package-lock.json
+!tsconfig.json

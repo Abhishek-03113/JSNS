@@ -156,14 +156,23 @@ export class Store {
     return row && row.fresh ? { verifier: row.verifier, return_to: row.return_to } : null;
   }
 
-  // Sessions: the cookie holds a random id, the database only its hash
+  // Only hashes of session IDs are stored.
 
   async createSession(userId: string, days: number): Promise<{ token: string }> {
-    const token = randomToken(32);
+    return this.insertSession(userId, randomToken(32), days + " days");
+  }
+
+  /** `expiresIn` is in seconds. */
+  async createMobileSession(userId: string, days: number): Promise<{ token: string; expiresIn: number }> {
+    const { token } = await this.insertSession(userId, "fbm_" + randomToken(32), days + " days");
+    return { token, expiresIn: days * 86400 };
+  }
+
+  private async insertSession(userId: string, token: string, lifetime: string) {
     await this.sql`DELETE FROM sessions WHERE expires_at < now()`;
     await this.sql`
       INSERT INTO sessions (id_hash, user_id, expires_at)
-      VALUES (${sha256(token)}, ${userId}, now() + ${days + " days"}::interval)`;
+      VALUES (${sha256(token)}, ${userId}, now() + ${lifetime}::interval)`;
     return { token };
   }
 

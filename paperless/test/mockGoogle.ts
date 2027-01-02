@@ -20,6 +20,8 @@ export interface MockGoogle {
   /** Make the next scripts.run fail like Apps Script would. */
   failNextRun: (message: string) => void;
   setGrantedScopes: (s: string | undefined) => void;
+  /** `hasConsented`: Google gives no refresh token, as after the first time. */
+  mobileCode: (profile?: { email?: string; verified?: boolean; hasConsented?: boolean }) => string;
   stop: () => void;
 }
 
@@ -28,6 +30,8 @@ export function startMockGoogle(opts: MockGoogleOptions = {}): MockGoogle {
   const projects: MockGoogle["projects"] = new Map();
   const forms: MockGoogle["forms"] = new Map();
   const codes = new Map<string, string>(); // code -> granted scope
+  const mobileCodes = new Map<string, { email?: string; verified?: boolean; hasConsented?: boolean }>();
+  const mobileUsers = new Map<string, { email?: string; verified?: boolean }>();
   let failNext: string | null = null;
   let granted = opts.grantedScopes;
   let n = 0;
@@ -56,6 +60,16 @@ export function startMockGoogle(opts: MockGoogleOptions = {}): MockGoogle {
       if (p === "/token" && req.method === "POST") {
         const body = new URLSearchParams(await req.text());
         if (body.get("grant_type") === "authorization_code") {
+          const code = body.get("code") || "";
+          const profile = mobileCodes.get(code);
+          if (profile) {
+            if (body.get("client_id") !== "client-id" || body.get("client_secret") !== "client-secret" || body.get("redirect_uri") !== "")
+              return json({ error: "invalid_client" }, 400);
+            mobileCodes.delete(code);
+            const access_token = "mock-access-" + ++n;
+            mobileUsers.set(access_token, profile);
+            return json({ access_token, expires_in: 3600, ...(!profile.hasConsented && { refresh_token: "mock-refresh-" + n }), scope: granted ?? "openid email profile https://www.googleapis.com/auth/forms", token_type: "Bearer" });
+          }
           const scope = codes.get(body.get("code") || "");
           if (scope === undefined || !body.get("code_verifier")) return json({ error: "invalid_grant" }, 400);
           codes.delete(body.get("code")!);
@@ -70,7 +84,9 @@ export function startMockGoogle(opts: MockGoogleOptions = {}): MockGoogle {
 
       if (p === "/userinfo") {
         if (!tokenOk(bearer(req))) return json({ error: "invalid_token" }, 401);
-        return json({ sub: "sub-" + email, email, email_verified: true, name: "Test Teacher", picture: "" });
+        const profile = mobileUsers.get(bearer(req));
+        const address = profile?.email ?? email;
+        return json({ sub: "sub-" + address, email: address, email_verified: profile?.verified ?? true, name: "Test Teacher", picture: "" });
       }
 
       if (p === "/revoke") return new Response(null, { status: 200 });
@@ -158,6 +174,11 @@ export function startMockGoogle(opts: MockGoogleOptions = {}): MockGoogle {
     forms,
     failNextRun: (m) => (failNext = m),
     setGrantedScopes: (s) => (granted = s),
+    mobileCode(profile = {}) {
+      const code = "mock-mobile-" + ++n;
+      mobileCodes.set(code, profile);
+      return code;
+    },
     stop: () => server.stop(true),
   };
 }

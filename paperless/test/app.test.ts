@@ -2,7 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:tes
 import { SQL } from "bun";
 import { createRequire } from "node:module";
 import { createApp, type App } from "../src/application.ts";
-import { loadConfig } from "../src/config.ts";
+import { sha256 } from "../src/crypto.ts";
+import { GOOGLE_SCOPES, loadConfig } from "../src/config.ts";
 import { buildScript, validatePayload, type FormPayload } from "../src/mcq/script.ts";
 import { mockEnv, startMockGoogle, type MockGoogle } from "./mockGoogle.ts";
 
@@ -71,6 +72,7 @@ beforeAll(async () => {
   await reset.close();
   const cfg = loadConfig({
     BASE_URL: BASE,
+    ALLOWED_EMAILS: "teacher@example.com",
     GOOGLE_CLIENT_ID: "client-id",
     GOOGLE_CLIENT_SECRET: "client-secret",
     SESSION_SECRET: "x".repeat(40),
@@ -639,5 +641,110 @@ describe("answer suggestions slot", () => {
     const r = await call("POST", "/api/answers/suggest", { cookie, body: { questions: [{ index: 0, question: "Q", options: ["a", "b"] }] } });
     expect(r.status).toBe(501);
     expect(((await r.json()) as any).error.code).toBe("not_configured");
+  });
+});
+
+describe("Android Google sign-in", () => {
+  const exchange = (code: unknown, address = "school") => call("POST", "/auth/mobile/google", { body: { code }, headers: { "x-real-ip": address } });
+
+  async function signInMobile() {
+    const code = google.mobileCode();
+    const response = await exchange(code);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(response.headers.has("set-cookie")).toBe(false);
+    const body = (await response.json()) as { token: string; expiresIn: number };
+    expect(body).toEqual({ token: expect.stringMatching(/^fbm_.+/), expiresIn: 30 * 86400 });
+    return { code, token: body.token };
+  }
+
+  test("config exposes only public Google settings", async () => {
+    const response = await call("GET", "/auth/mobile/config");
+    expect(await response.json()).toEqual({ clientId: "client-id", scopes: GOOGLE_SCOPES });
+  });
+
+  test("one code gives a REST session with no browser or connector privileges", async () => {
+    const { token, code } = await signInMobile();
+    expect((await exchange(code)).status).toBe(401);
+    const me = await call("GET", "/api/me", { token });
+    expect(await me.json()).toMatchObject({ via: "mobile", user: { email: "teacher@example.com" } });
+    for (const path of ["/api/forms", "/api/schools"]) expect((await call("GET", path, { token })).status).toBe(200);
+    for (const path of ["/api/tokens", "/api/connections"]) expect((await call("GET", path, { token })).status).toBe(403);
+    expect((await call("GET", "/api/tokens", { cookie: "fb_session=" + token })).status).toBe(401);
+    expect((await call("POST", "/mcp", { token, body: {} })).status).toBe(401);
+  });
+
+  test("the Android WebView uses the web pages, CSRF protection and mobile permissions", async () => {
+    const { token } = await signInMobile();
+    const cookie = "__Host-paperless_mobile=" + token;
+    for (const path of ["/school", "/school/stock", "/forms", "/"]) {
+      expect((await call("GET", path, { cookie })).status).toBe(200);
+    }
+    expect(await (await call("GET", "/api/me", { cookie })).json()).toMatchObject({ via: "mobile" });
+    expect((await call("POST", "/api/tokens", { cookie, body: {} })).status).toBe(403);
+    expect((await call("POST", "/auth/logout", { cookie, headers: { origin: "https://other.example" } })).status).toBe(403);
+    expect((await call("GET", "/api/schools", { cookie })).status).toBe(200);
+    const logout = await call("POST", "/auth/logout", { cookie });
+    expect(logout.status).toBe(204);
+    expect(logout.headers.get("set-cookie")).toContain("__Host-paperless_mobile=;");
+    expect((await call("GET", "/api/me", { token })).status).toBe(401);
+  });
+
+  test("mobile logout revokes only that device", async () => {
+    const { token } = await signInMobile();
+    const other = await signInMobile();
+    expect((await call("POST", "/auth/mobile/logout", { token })).status).toBe(204);
+    expect((await call("GET", "/api/me", { token })).status).toBe(401);
+    expect((await call("GET", "/api/me", { token: other.token })).status).toBe(200);
+  });
+
+  test("browser and API credentials cannot log out a device", async () => {
+    const cookie = await signIn();
+    const token = await newToken(cookie);
+    for (const auth of [{ cookie }, { token }]) {
+      expect((await call("POST", "/auth/mobile/logout", auth)).status).toBe(401);
+      expect((await call("GET", "/api/me", auth)).status).toBe(200);
+    }
+  });
+
+  test("mobile sessions last as long as browser ones", async () => {
+    const { token } = await signInMobile();
+    const rows = await app.store.sql`
+      UPDATE sessions SET expires_at = expires_at - interval '30 days 1 minute'
+      WHERE id_hash = ${sha256(token)} AND expires_at > now() + interval '29 days'
+      RETURNING id_hash`;
+    expect(rows).toHaveLength(1);
+    expect((await call("GET", "/api/me", { token })).status).toBe(401);
+  });
+
+  test("returning teachers need no new consent unless their refresh token is gone", async () => {
+    await signInMobile();
+    expect((await exchange(google.mobileCode({ hasConsented: true }))).status).toBe(200);
+    await app.store.sql`UPDATE users SET refresh_token_enc = NULL WHERE email = 'teacher@example.com'`;
+    const refused = await exchange(google.mobileCode({ hasConsented: true }));
+    expect([refused.status, ((await refused.json()) as any).error.code]).toEqual([409, "consent_required"]);
+    expect((await exchange(google.mobileCode())).status).toBe(200);
+  });
+
+  test("connected apps lead back to the school settings", async () => {
+    const { token } = await signInMobile();
+    const response = await call("GET", "/connectors", { cookie: "__Host-paperless_mobile=" + token });
+    expect([response.status, response.headers.get("location")]).toEqual([302, "/school/settings"]);
+  });
+
+  test("an address is turned away after 20 bad codes, without affecting others", async () => {
+    for (let i = 0; i < 20; i++) expect((await exchange("invalid", "attacker")).status).toBe(401);
+    const refused = await exchange(google.mobileCode(), "attacker");
+    expect([refused.status, refused.headers.get("retry-after")]).toEqual([429, "60"]);
+    expect((await exchange(google.mobileCode(), "school")).status).toBe(200);
+  });
+
+  test("invalid codes, unverified identities, disallowed addresses and incomplete consent are refused", async () => {
+    for (const code of [null, "", 123]) expect((await exchange(code)).status).toBe(400);
+    expect((await exchange("invalid")).status).toBe(401);
+    expect((await exchange(google.mobileCode({ verified: false }))).status).toBe(403);
+    expect((await exchange(google.mobileCode({ email: "other@example.com" }))).status).toBe(403);
+    google.setGrantedScopes("openid email profile");
+    expect((await exchange(google.mobileCode())).status).toBe(403);
   });
 });
