@@ -64,19 +64,28 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   return data as T;
 }
 
-let toastTimer = 0;
-export function toast(msg: string) {
-  const t = $("toast");
-  t.textContent = msg;
-  t.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => (t.hidden = true), 2400);
+/** Long enough to notice a "Saved", and to read why something failed. */
+const TOAST_MS = { done: 1200, problem: 3000 };
+const FADE_MS = 300;
+const toastTimers = new WeakMap<HTMLElement, number>();
+/** Shows a short message that fades away by itself. Green says it worked. */
+export function toast(msg: string, tone: keyof typeof TOAST_MS = "problem", box: HTMLElement = $("toast")) {
+  clearTimeout(toastTimers.get(box));
+  box.textContent = msg;
+  box.classList.toggle("done", tone === "done");
+  box.classList.remove("fading");
+  box.hidden = false;
+  const later = (ms: number, act: () => void) => toastTimers.set(box, window.setTimeout(act, ms));
+  later(TOAST_MS[tone], () => {
+    box.classList.add("fading");
+    later(FADE_MS, () => (box.hidden = true));
+  });
 }
 
 export async function copy(text: string, done = "Copied") {
   try {
     await navigator.clipboard.writeText(text);
-    toast(done);
+    toast(done, "done");
   } catch {
     toast("Couldn't copy. Select it and press Ctrl+C");
   }

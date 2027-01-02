@@ -58,7 +58,7 @@ async function loadConnections() {
     box.append(
       row(c.name, c.lastUsedAt ? "Used " + when(c.lastUsedAt) : "Connected " + when(c.connectedAt), "Disconnect", async () => {
         await api("DELETE", "/api/connections/" + c.id);
-        toast(c.name + " disconnected");
+        toast(c.name + " disconnected", "done");
         loadConnections();
       }),
     );
@@ -77,7 +77,7 @@ async function loadTokens() {
         "Revoke",
         async () => {
           await api("DELETE", "/api/tokens/" + t.id);
-          toast("Token revoked");
+          toast("Token revoked", "done");
           loadTokens();
         },
         t.prefix + "…",

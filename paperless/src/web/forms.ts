@@ -154,7 +154,7 @@ $("refresh").onclick = async () => {
     const r = await api<{ forms: FormItem[]; unavailable: string[] }>("POST", "/api/forms/stats");
     state.forms = r.forms;
     render();
-    toast(r.unavailable.length ? plural(r.unavailable.length, "form", "forms") + " couldn't be opened" : "Responses updated");
+    toast(r.unavailable.length ? plural(r.unavailable.length, "form", "forms") + " couldn't be opened" : "Responses updated", r.unavailable.length ? "problem" : "done");
   } catch (e) {
     toast((e as Error).message);
   } finally {

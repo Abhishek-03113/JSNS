@@ -91,7 +91,7 @@ export async function openPage(input: { id: string; language: Language; refresh:
     showAddress: (path) => history.replaceState(null, "", path),
     url: (path) => base + path,
     draw: input.refresh,
-    say: toast,
+    say: (text) => toast(text, "done"),
   });
 }
 

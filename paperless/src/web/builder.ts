@@ -347,7 +347,7 @@ async function make() {
   try {
     const r = await api<{ form: MadeForm }>("POST", "/api/forms", { payload: buildPayload(state.model, settings()), source: "app" });
     showMade(r.form);
-    toast("Google Form created");
+    toast("Google Form created", "done");
   } catch (e) {
     const err = e as ApiError;
     const invalid = (err.details as { errors?: string[] } | undefined)?.errors;

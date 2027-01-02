@@ -10,7 +10,7 @@ import { REPORTS } from "../../school/reports/catalog.ts";
 import { reportContext, type ReportListing } from "../../school/reports/definition.ts";
 import { changeDay, changeNorms, loadAttendance, loadMeals, markAttendance } from "../../school/service.ts";
 import type { ClassRecord, DayChange, NormsRecord, School, SchoolRecords, StaffRecord, StockRecord } from "../../school/store.ts";
-import { el } from "../lib/ui.ts";
+import { el, toast } from "../lib/ui.ts";
 import { menu } from "./menu.ts";
 import { makePage, showing, type SchoolPage, type Section } from "./page.ts";
 import { recipes } from "./recipes.ts";
@@ -140,10 +140,10 @@ export function startDemo(screen: HTMLElement, language: Language, isTodayMarked
   header.querySelector("details")?.removeAttribute("open");
   const main = el("main", "page");
   const view = el("div", "workspace");
-  const toast = el("div", "toast");
-  toast.hidden = true;
+  const message = el("div", "toast");
+  message.hidden = true;
   main.append(view);
-  screen.replaceChildren(header, main, toast);
+  screen.replaceChildren(header, main, message);
 
   const shown = showing(date, addMonths(monthOf(date), -1));
   const api = localApi(records, language);
@@ -157,10 +157,7 @@ export function startDemo(screen: HTMLElement, language: Language, isTodayMarked
       draw,
       showAddress: () => {},
       url: () => "#",
-      say(text) {
-        toast.textContent = text;
-        toast.hidden = false;
-      },
+      say: (text) => toast(text, "done", message),
     });
     const next = el("div", "workspace");
     await SECTIONS[current](page, next);
@@ -173,7 +170,7 @@ export function startDemo(screen: HTMLElement, language: Language, isTodayMarked
   };
   return async (section) => {
     current = section;
-    toast.hidden = true;
+    message.hidden = true;
     screen.scrollTop = 0;
     await draw();
   };
