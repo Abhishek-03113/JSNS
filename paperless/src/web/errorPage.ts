@@ -65,6 +65,7 @@ p { margin: 0; color: var(--ink-body); max-width: 60ch; }
 export function isMachinePath(path: string): boolean {
   return (
     path.startsWith("/api/") ||
+    path.startsWith("/auth/mobile/") ||
     path === "/mcp" ||
     path.startsWith("/.well-known/") ||
     path === "/healthz" ||

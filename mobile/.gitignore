@@ -1,0 +1,9 @@
+node_modules/
+.gradle/
+build/
+local.properties
+*.keystore
+*.apk
+!package.json
+!package-lock.json
+!tsconfig.json

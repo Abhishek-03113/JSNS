@@ -68,6 +68,11 @@ export function exchangeCode(cfg: Config, code: string, verifier: string) {
   });
 }
 
+// Google Identity Services on Android issues a server auth code without a browser redirect.
+export function exchangeMobileCode(cfg: Config, code: string) {
+  return tokenRequest(cfg, { grant_type: "authorization_code", code, redirect_uri: "" });
+}
+
 export async function fetchProfile(cfg: Config, accessToken: string): Promise<GoogleProfile> {
   const res = await fetch(cfg.google.userinfoUrl, { headers: { authorization: "Bearer " + accessToken } });
   if (!res.ok) throw new AppError(502, "google_profile_error", "Could not read your Google profile (" + res.status + ").");

@@ -6,7 +6,7 @@ import { Store, type ApiToken, type FormRecord, type FormStatus, type User } fro
 import { answerProviderFromEnv, type AnswerProvider } from "./answers.ts";
 import { AppError } from "./errors.ts";
 import { AppsScriptClient, scriptEditorUrl, STANDALONE_MANIFEST } from "./google/appsScript.ts";
-import { authorizeUrl, exchangeCode, fetchProfile, missingScopes, revoke, TokenService } from "./google/oauth.ts";
+import { authorizeUrl, exchangeCode, exchangeMobileCode, fetchProfile, missingScopes, revoke, TokenService } from "./google/oauth.ts";
 import { cookie, errorResponse, isDatabaseUnavailable, json, parseCookies, readJson, redirect, Router } from "./http.ts";
 import { PAGES, statusPage, wantsHtml } from "./web/errorPage.ts";
 import { handleMcp } from "./mcp.ts";
@@ -16,12 +16,14 @@ import { SchoolStore } from "./school/store.ts";
 import { buildScript, questionCount, unansweredCount, validatePayload, type FormPayload } from "./mcq/script.ts";
 
 const SESSION_COOKIE = "fb_session";
+// A web session is 43 base64url characters and may start with the same prefix.
+const isMobileSession = (token: string) => /^fbm_[A-Za-z0-9_-]{43}$/.test(token);
 const MAX_SCRIPT = 400_000;
 
 interface Auth {
   user: User;
   /** session: browser cookie; token: dashboard API token; oauth: connector access token (MCP only). */
-  via: "session" | "token" | "oauth";
+  via: "session" | "mobile" | "token" | "oauth";
 }
 
 export interface Ctx {
@@ -165,6 +167,28 @@ function buildRouter() {
   r.on("GET", "/healthz", async (_req, _p, ctx) => {
     await ctx.store.sql`SELECT 1`;
     return json({ ok: true, executorConfigured: !!ctx.cfg.executorScriptId });
+  });
+
+  r.on("GET", "/auth/mobile/config", (_req, _p, ctx) => json({ clientId: ctx.cfg.googleClientId, scopes: GOOGLE_SCOPES }));
+  r.on("POST", "/auth/mobile/google", async (req, _p, ctx) => {
+    const body = await readJson(req);
+    if (typeof body?.code !== "string" || !body.code.trim()) throw new AppError(400, "invalid_code", "Google authorization code required.");
+    const tokens = await exchangeMobileCode(ctx.cfg, body.code);
+    const profile = await fetchProfile(ctx.cfg, tokens.access_token);
+    if (profile.email_verified !== true) throw new AppError(403, "email_unverified", "Google could not verify your email.");
+    if (ctx.cfg.allowedEmails.length && !ctx.cfg.allowedEmails.includes(profile.email.toLowerCase())) {
+      await revoke(ctx.cfg, tokens.access_token);
+      throw new AppError(403, "not_allowed", "This account does not have access.");
+    }
+    if (missingScopes(tokens.scope || "").length) throw new AppError(403, "scope_missing", "Please grant access to Google Forms.");
+    const user = await ctx.store.upsertUser({ google_sub: profile.sub, email: profile.email, name: profile.name || "", picture: profile.picture || "" });
+    await ctx.tokens.storeTokens(user.id, tokens);
+    return json(await ctx.store.createMobileSession(user.id));
+  });
+  r.on("POST", "/auth/mobile/logout", async (_req, _p, ctx) => {
+    if (ctx.auth?.via !== "mobile" || !ctx.sessionToken) throw new AppError(401, "mobile_required", "Mobile session required.");
+    await ctx.store.deleteSession(ctx.sessionToken);
+    return new Response(null, { status: 204 });
   });
 
   // Google OAuth (authorization code + PKCE)
@@ -466,17 +490,27 @@ export async function createApp(cfg: Config, deps: { store?: Store } = {}): Prom
       const authz = req.headers.get("authorization") || "";
       if (authz.startsWith("Bearer ")) {
         const bearer = authz.slice(7).trim();
-        const oauth = bearer.startsWith("fbo_");
-        const user = oauth ? await store.userForAccessToken(bearer) : await store.userForApiToken(bearer);
-        if (!user) {
+        if (isMobileSession(bearer)) {
           if (path === "/mcp") return withCors(mcpChallenge(cfg));
-          throw new AppError(401, "invalid_token", "That API token is not valid. Create a new one on the dashboard.");
+          if (!path.startsWith("/api/") && path !== "/auth/mobile/logout") throw new AppError(403, "wrong_endpoint", "Mobile sessions are for the REST API.");
+          const user = await store.userForSession(bearer);
+          if (!user) throw new AppError(401, "invalid_token", "Mobile session expired. Sign in again.");
+          sessionToken = bearer;
+          auth = { user, via: "mobile" };
+        } else {
+          const oauth = bearer.startsWith("fbo_");
+          const user = oauth ? await store.userForAccessToken(bearer) : await store.userForApiToken(bearer);
+          if (!user) {
+            if (path === "/mcp") return withCors(mcpChallenge(cfg));
+            throw new AppError(401, "invalid_token", "That API token is not valid. Create a new one on the dashboard.");
+          }
+          auth = { user, via: oauth ? "oauth" : "token" };
         }
-        auth = { user, via: oauth ? "oauth" : "token" };
       } else if (isProtocolPath(path)) {
         // No cookies here: these are called by OAuth/MCP clients, not the browser session.
       } else {
         sessionToken = parseCookies(req)[SESSION_COOKIE] || null;
+        if (sessionToken && isMobileSession(sessionToken)) sessionToken = null;
         // Static files never need to know who is asking: skip the session lookup (a database trip).
         const needsUser = !path.startsWith("/assets/") && path !== "/healthz";
         const user = sessionToken && needsUser ? await store.userForSession(sessionToken) : null;

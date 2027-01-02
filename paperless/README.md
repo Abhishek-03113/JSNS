@@ -1,5 +1,7 @@
 # Paperless
 
+[Android app and Google OAuth setup](../mobile/README.md)
+
 Paperwork for school teachers, behind Google sign-in. It keeps a school's records (attendance, mid-day
 meals, reports) and turns question papers into quizzes. Built with Bun and TypeScript.
 
