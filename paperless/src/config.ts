@@ -2,14 +2,11 @@ export const GOOGLE_SCOPES = [
   "openid",
   "email",
   "profile",
-  // Create and read Google Forms (what the executor script does as the user).
+  // Create and read Google Forms. Enough to run the executor script as the user, as it asks for nothing more.
   "https://www.googleapis.com/auth/forms",
-  // Apps Script API: create/update script projects and deployments in the user's Drive.
-  "https://www.googleapis.com/auth/script.projects",
-  "https://www.googleapis.com/auth/script.deployments",
 ] as const;
 
-/** Scopes without which the app cannot run Apps Script for the user. */
+/** Scopes without which the app cannot run the executor script for the user. */
 export const REQUIRED_SCOPES = ["https://www.googleapis.com/auth/forms"];
 
 export interface Config {
@@ -28,6 +25,10 @@ export interface Config {
   maxRequests: number;
   /** One line per request with its route, status and time. */
   logRequests: boolean;
+  /** The Claude connector: its OAuth and MCP endpoints. Off unless asked for, and then they don't exist. */
+  connector: boolean;
+  /** API tokens, for programs that call the API. Off unless asked for, and then none are accepted. */
+  apiTokens: boolean;
   corsOrigins: string[];
   allowedEmails: string[];
   sessionDays: number;
@@ -63,6 +64,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     dbPoolMax: Math.max(1, Number(env.DB_POOL_MAX || 3)),
     maxRequests: Math.max(1, Number(env.MAX_REQUESTS || 20)),
     logRequests: env.LOG_REQUESTS ? env.LOG_REQUESTS === "true" : !!env.VERCEL,
+    connector: env.CONNECTOR_ENABLED === "true",
+    apiTokens: env.API_TOKENS_ENABLED === "true",
     corsOrigins: list(env.CORS_ORIGINS),
     allowedEmails: list(env.ALLOWED_EMAILS).map((e) => e.toLowerCase()),
     sessionDays: Number(env.SESSION_DAYS || 30),

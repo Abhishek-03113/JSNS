@@ -80,6 +80,8 @@ beforeAll(async () => {
     APPS_SCRIPT_EXECUTOR_ID: "executor-script-id",
     DATABASE_URL: DB_URL,
     CORS_ORIGINS: "https://artifact.example",
+    CONNECTOR_ENABLED: "true",
+    API_TOKENS_ENABLED: "true",
     ...mockEnv(google),
   });
   app = await createApp(cfg);
@@ -127,7 +129,7 @@ describe("sign-in gate", () => {
     expect((await call("GET", "/api/forms", { token: "fbk_nope" })).status).toBe(401);
   });
 
-  test("Google sign-in creates a session with the Apps Script scopes", async () => {
+  test("Google sign-in creates a session with the Forms scope", async () => {
     const cookie = await signIn();
     const home = await call("GET", "/", { cookie });
     expect(home.status).toBe(200);
@@ -142,7 +144,7 @@ describe("sign-in gate", () => {
     const me = (await (await call("GET", "/api/me", { cookie })).json()) as any;
     expect(me.user.email).toBe("teacher@example.com");
     expect(me.google.missingScopes).toEqual([]);
-    expect(me.google.grantedScopes).toContain("https://www.googleapis.com/auth/script.projects");
+    expect(me.google.grantedScopes).toContain("https://www.googleapis.com/auth/forms");
     expect((await call("GET", "/login", { cookie })).headers.get("location")).toBe("/");
   });
 
@@ -256,17 +258,6 @@ describe("forms API", () => {
     const body = (await r.json()) as any;
     expect(google.runs.at(-1)!.fn).toBe("getFormStats");
     expect(body.forms.find((f: any) => f.id === made.form.id).responseCount).toBe(7);
-  });
-
-  test("saves a form's script as an Apps Script project", async () => {
-    const cookie = await signIn();
-    const { form } = (await (await call("POST", "/api/forms", { cookie, body: artifactPayload() })).json()) as any;
-    const r = await call("POST", "/api/forms/" + form.id + "/script-project", { cookie });
-    expect(r.status).toBe(200);
-    const body = (await r.json()) as any;
-    expect(body.scriptEditUrl).toMatch(/^https:\/\/script\.google\.com\/d\/script\d+\/edit$/);
-    const proj = google.projects.get(body.form.scriptProjectId)!;
-    expect((proj.files as any[]).map((f) => f.name)).toEqual(["Code", "appsscript"]);
   });
 
   test("users only ever see their own forms; remove deletes the record", async () => {
@@ -639,7 +630,7 @@ describe("answer suggestions slot", () => {
   test("off by default: /api/me says so and the endpoint answers 501", async () => {
     const cookie = await signIn();
     const me = (await (await call("GET", "/api/me", { cookie })).json()) as any;
-    expect(me.features).toEqual({ answerSuggestions: false });
+    expect(me.features).toEqual({ answerSuggestions: false, connector: true, apiTokens: true });
     const r = await call("POST", "/api/answers/suggest", { cookie, body: { questions: [{ index: 0, question: "Q", options: ["a", "b"] }] } });
     expect(r.status).toBe(501);
     expect(((await r.json()) as any).error.code).toBe("not_configured");
@@ -669,7 +660,7 @@ describe("privacy, terms and account deletion", () => {
 
   test("the privacy policy names every Google permission the app asks for", async () => {
     const html = await (await call("GET", "/privacy")).text();
-    const named: Record<string, string> = { openid: "sign you in", email: "email", profile: "profile picture", forms: "Google Forms,", "script.projects": "Apps Script projects", "script.deployments": "deployments" };
+    const named: Record<string, string> = { openid: "sign you in", email: "email", profile: "profile picture", forms: "Google Forms," };
     for (const scope of GOOGLE_SCOPES) expect(html).toContain(named[scope.replace("https://www.googleapis.com/auth/", "")] ?? `no wording for ${scope}`);
   });
 });

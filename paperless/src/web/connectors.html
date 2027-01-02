@@ -12,13 +12,13 @@
   <div class="page-head"><h1 class="page-title" data-message="apps.title">Connectors</h1></div>
 
   <section class="panel section" aria-labelledby="claude-h">
-    <h2 id="claude-h">Claude</h2>
-    <div class="link-row" id="mcp"></div>
+    <div class="row"><h2 id="claude-h">Claude</h2><span class="chip" id="claude-off" data-message="apps.off">Off for now</span></div>
+    <div class="link-row is-off" id="mcp"></div>
     <p class="hint" id="how-to"></p>
     <div class="rows" id="connections"></div>
   </section>
 
-  <section class="panel section" aria-labelledby="api-h">
+  <section class="panel section" id="api" aria-labelledby="api-h" hidden>
     <h2 id="api-h" data-message="apps.tokens">API tokens</h2>
     <form class="row" id="token-form">
       <input class="input grow" id="token-name" type="text" aria-label="Token name" data-label-message="apps.tokenName" maxlength="60">

@@ -15,7 +15,6 @@ export interface MockGoogle {
   url: string;
   server: Server<undefined>;
   runs: { scriptId: string; fn: string; parameters: unknown[]; token: string }[];
-  projects: Map<string, { title: string; files: unknown[]; versions: number; deployments: string[] }>;
   forms: Map<string, { title: string; responses: number; payload: unknown }>;
   /** Make the next scripts.run fail like Apps Script would. */
   failNextRun: (message: string) => void;
@@ -27,7 +26,6 @@ export interface MockGoogle {
 
 export function startMockGoogle(opts: MockGoogleOptions = {}): MockGoogle {
   const runs: MockGoogle["runs"] = [];
-  const projects: MockGoogle["projects"] = new Map();
   const forms: MockGoogle["forms"] = new Map();
   const codes = new Map<string, string>(); // code -> granted scope
   const mobileCodes = new Map<string, { email?: string; verified?: boolean; hasConsented?: boolean }>();
@@ -140,28 +138,6 @@ export function startMockGoogle(opts: MockGoogleOptions = {}): MockGoogle {
 
       if (!tokenOk(bearer(req)) && p.startsWith("/v1/")) return json({ error: { code: 401, message: "Invalid credentials" } }, 401);
 
-      if (p === "/v1/projects" && req.method === "POST") {
-        const { title } = (await req.json()) as { title: string };
-        const id = "script" + ++n;
-        projects.set(id, { title, files: [], versions: 0, deployments: [] });
-        return json({ scriptId: id, title });
-      }
-      const proj = p.match(/^\/v1\/projects\/([^/]+)\/(content|versions|deployments)(?:\/([^/]+))?$/);
-      if (proj) {
-        const pr = projects.get(proj[1]!);
-        if (!pr) return json({ error: { code: 404, message: "Requested entity was not found." } }, 404);
-        if (proj[2] === "content" && req.method === "PUT") {
-          pr.files = ((await req.json()) as { files: unknown[] }).files;
-          return json({ scriptId: proj[1], files: pr.files });
-        }
-        if (proj[2] === "versions" && req.method === "POST") return json({ versionNumber: ++pr.versions });
-        if (proj[2] === "deployments" && req.method === "POST") {
-          const d = "deploy" + ++n;
-          pr.deployments.push(d);
-          return json({ deploymentId: d });
-        }
-        if (proj[2] === "deployments" && req.method === "PUT") return json({ deploymentId: proj[3] });
-      }
       return json({ error: { code: 404, message: "mock: no route " + req.method + " " + p } }, 404);
     },
   });
@@ -170,7 +146,6 @@ export function startMockGoogle(opts: MockGoogleOptions = {}): MockGoogle {
     url: server.url.origin,
     server,
     runs,
-    projects,
     forms,
     failNextRun: (m) => (failNext = m),
     setGrantedScopes: (s) => (granted = s),

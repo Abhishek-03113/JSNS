@@ -20,7 +20,7 @@ Postgres (Supabase works) with its edit, student and response links.
 | `/school/meals`, `/school/menus`, `/school/dishes`, `/school/stock`, `/school/amounts` | Meals: the menu each week follows, the menus themselves, the dishes, the stock, and the grams and rates behind them |
 | `/school/reports` | Every register and report by month, day or school year, as PDF or Excel |
 | `/school/settings` | School: classes, details, staff, facilities, access and the history of changes. `/school/classes` and the like open one of them |
-| `/connectors` | The Claude connector URL and connected apps, and API tokens for scripts |
+| `/connectors` | The Claude connector and API tokens for scripts (both off for now) |
 
 The paper reader runs in the browser (`src/web/lib/mcq.ts`) and is a port of the
 [MCQ Form Builder artifact](https://claude.ai/artifact/C4FABJbasGdXieEFkRzgiz)'s parser: numbered
@@ -104,11 +104,12 @@ and reading its key from an environment variable. Nothing else has to change.
 `apps-script/` is a small **executor** project (`createMcqQuiz(payload)`, `getFormStats(formIds)`,
 `ping()`), deployed once as an *API Executable* with access "Anyone". The API calls it through the
 Apps Script API (`scripts.run`) with the user's own OAuth token, so each form is created and owned by
-that user. The full standalone script (same text the artifact shows) is stored per form, and
-`POST /api/forms/:id/script-project` can save it as an Apps Script project in the user's Drive.
+that user. Nothing but the form is left in their Drive. The full standalone script (same text the artifact
+shows) is stored per form.
 
-Scopes requested at sign-in: `openid email profile`, `forms`, `script.projects`,
-`script.deployments`. Sign-in is refused if the Forms scope is not granted.
+Scopes requested at sign-in: `openid email profile` and `forms`. Sign-in is refused if the Forms scope is not
+granted. `scripts.run` needs the scopes the executor itself uses, listed in `apps-script/appsscript.json`, and no
+Apps Script scope. If the executor ever uses a new Google service, add its scope to `src/config.ts` as well.
 
 ## Setup
 
@@ -141,22 +142,27 @@ bun run start           # or: bun run dev
 
 Open `BASE_URL`, sign in with Google.
 
-### 4. Deploy the executor (once)
+### 4. Publish the executor (once, by hand)
 
-```bash
-bun run setup:executor --email you@gmail.com
-```
+Do this signed in to Google as whoever runs the app. Teachers never do.
 
-This pushes `apps-script/` to a new Apps Script project in your Drive and creates an API
-Executable deployment. Then:
+1. Create a project at <https://script.google.com> and replace its code with `apps-script/Code.gs`.
+2. Project Settings → tick *Show "appsscript.json" manifest file in editor*, then replace that file with
+   `apps-script/appsscript.json`.
+3. Project Settings → *Change project* → enter the Cloud project number from step 1. `scripts.run` only works when
+   the script and the OAuth client share a Cloud project.
+4. Deploy → New deployment → *API Executable*, access *Anyone*.
+5. Put its deployment ID in `APPS_SCRIPT_EXECUTOR_ID` and restart.
+6. While signed in to the app, open `/api/executor/ping`. It should return your email.
 
-1. Open the printed editor link → Project Settings → *Change project* → enter the Cloud project
-   number from step 1. (`scripts.run` only works when the script and the OAuth client share a
-   Cloud project; Google has no API for this step.)
-2. Put the printed deployment ID in `APPS_SCRIPT_EXECUTOR_ID` and restart.
-3. While signed in, open `/api/executor/ping`. It should return your email.
+After changing anything in `apps-script/`, paste it in again, then Deploy → Manage deployments → edit the existing
+deployment → New version. The deployment ID stays the same, so the server needs no change.
 
 ## Claude connector (MCP)
+
+**Off for now.** Nobody used it, and it opened the app to sign-in requests from anyone. `/mcp`, `/oauth/*`, its
+`/.well-known/` pages and `/api/connections` answer 404, and the Connectors page shows it grayed out. Set
+`CONNECTOR_ENABLED=true` to bring it back, and put the paragraph about connected apps back in `src/web/privacy.html`.
 
 The app is also a remote MCP server at `<BASE_URL>/mcp`, so it can be added to claude.ai as a custom
 connector and called from the connected artifact (`artifact/`). claude.ai connects with OAuth, which
@@ -184,6 +190,9 @@ one-time setup by whoever hosts the app; teachers never see them.
 
 ## API
 
+**Not released yet.** API tokens are off: none can be made, ones made earlier are refused, and the Connectors page hides
+them. The pages use the same addresses with a signed-in session. Set `API_TOKENS_ENABLED=true` to release it.
+
 Browser calls use the session cookie. Everything else uses an API token made on the Connectors page:
 `Authorization: Bearer fbk_...`. Cross-origin callers must be listed in `CORS_ORIGINS` and use a
 token; cookies are never accepted cross-origin.
@@ -196,7 +205,6 @@ token; cookies are never accepted cross-origin.
 | `GET` | `/api/forms/:id` | One form, including its payload and script |
 | `GET` | `/api/forms/:id/script` | The standalone Apps Script as text |
 | `POST` | `/api/forms/:id/retry` | Re-run a failed form (`409` if it was already made) |
-| `POST` | `/api/forms/:id/script-project` | Save the script as an Apps Script project in the user's Drive |
 | `POST` | `/api/forms/stats` | Refresh response counts via `getFormStats` |
 | `DELETE` | `/api/forms/:id` | Remove the record (the Google Form stays) |
 | `GET` | `/api/executor/ping` | Runs `ping()` in the executor as you |
