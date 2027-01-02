@@ -26,6 +26,9 @@ interface Connection {
 }
 const CONNECTOR_URL = `${location.origin}/mcp`;
 
+/** Off unless the server has them. */
+let hasConnector = false;
+let hasTokens = false;
 let connections: Connection[] | null = null;
 let tokens: Token[] | null = null;
 /** The token just made, shown this once. */
@@ -57,8 +60,11 @@ function exampleRequest(): string {
 function draw() {
   const t = words();
   const copyButton = (text: string) => iconButton("copy", t("action.copy"), () => void copy(text));
-  show($("mcp"), el("span", "link-label", "URL"), el("code", "link-url", CONNECTOR_URL), copyButton(CONNECTOR_URL));
-  $("how-to").textContent = t("apps.howTo", { app: APP_NAME });
+  show($("mcp"), el("span", "link-label", "URL"), el("code", "link-url", CONNECTOR_URL), hasConnector && copyButton(CONNECTOR_URL));
+  $("mcp").classList.toggle("is-off", !hasConnector);
+  $("claude-off").hidden = hasConnector;
+  $("how-to").textContent = t(hasConnector ? "apps.howTo" : "apps.offText", { app: APP_NAME });
+  $("api").hidden = !hasTokens;
   $<HTMLInputElement>("token-name").placeholder = t("apps.tokenName");
   $("curl").textContent = exampleRequest();
   $("secret").hidden = !secret;
@@ -95,12 +101,12 @@ function draw() {
 
 async function load() {
   try {
-    const [apps, keys] = await Promise.all([api<{ connections: Connection[] }>("GET", "/api/connections"), api<{ tokens: Token[] }>("GET", "/api/tokens")]);
-    connections = apps.connections;
-    tokens = keys.tokens;
+    const [apps, keys] = await Promise.all([hasConnector ? api<{ connections: Connection[] }>("GET", "/api/connections") : null, hasTokens ? api<{ tokens: Token[] }>("GET", "/api/tokens") : null]);
+    connections = apps?.connections ?? null;
+    tokens = keys?.tokens ?? null;
     draw();
   } catch (error) {
-    show($("connections"), failure(error, () => void load()));
+    show($(hasTokens ? "tokens" : "connections"), failure(error, () => void load()));
   }
 }
 
@@ -115,7 +121,12 @@ $("token-form").onsubmit = (event) => {
   });
 };
 
-$("connections").append(skeletonWord());
+$("tokens").append(skeletonWord());
 startLanguage(draw);
-startShell().catch((error) => toast(errorText(error)));
-void load();
+startShell()
+  .then(({ features }) => {
+    hasConnector = features.connector;
+    hasTokens = features.apiTokens;
+    return load();
+  })
+  .catch((error) => toast(errorText(error)));
