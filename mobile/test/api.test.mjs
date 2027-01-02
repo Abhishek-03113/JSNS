@@ -1,48 +1,63 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {server, signIn} from '../api.ts';
+import {ORIGIN, isPaperless, validSession, signIn} from '../api.ts';
+import {page} from '../pages.ts';
 
-const origin = 'https://school.example';
+const token = 'fbm_' + 'a'.repeat(43);
+const config = {clientId: 'test.apps.googleusercontent.com', scopes: ['openid', 'email']};
 
-test('sign-in restricts token destinations to HTTPS origins', () => {
-  assert.equal(server(' School.example/ '), origin);
-  for (const address of [
-    'http://school.example',
-    'example.org@other.org',
-    'example.org/redirect',
-    'example.org?redirect',
-    'example.org#x',
-    '',
+test('login passes an action, never a server address', () => {
+  const {html} = page('login');
+  assert.doesNotMatch(html, /<input|localStorage.getItem\(['"]site/);
+  assert.match(html, /postMessage\('sign-in'\)/);
+});
+
+test('navigation and saved sessions are restricted to the production origin', () => {
+  assert.equal(ORIGIN, 'https://paperless.abhiabhi.xyz');
+  const session = {origin: ORIGIN, token, expiresAt: Date.now() + 60000};
+  assert.ok(validSession(session));
+  assert.ok(isPaperless(ORIGIN + '/school'));
+  assert.ok(!isPaperless(ORIGIN + '/auth/google'));
+  for (const origin of [
+    'http://paperless.abhiabhi.xyz',
+    'https://other.example',
+    ORIGIN + '.example',
+    ORIGIN + ':8080',
+    ORIGIN + '@other.example',
   ]) {
-    assert.throws(() => server(address));
+    assert.ok(!isPaperless(origin + '/school'));
+    assert.ok(!validSession({...session, origin}));
   }
+  assert.ok(!validSession({...session, expiresAt: 0}));
+  assert.ok(!validSession({...session, token: 'fbk_test'}));
 });
 
-test('Google server code is exchanged once with a bounded session lifetime', async (t) => {
-  const clientId = 'test.apps.googleusercontent.com';
-  const scopes = ['openid', 'email'];
-  const send = t.mock.method(globalThis, 'fetch', async () =>
-    Response.json({token: 'fbm_test', expiresIn: 3600})
-  );
-  send.mock.mockImplementationOnce(async () => Response.json({clientId, scopes}));
+test('only the fixed endpoints receive mobile sign-in requests', async (t) => {
+  const send = t.mock.method(globalThis, 'fetch', async () => Response.json({token, expiresIn: 3600}));
+  send.mock.mockImplementationOnce(async () => Response.json(config));
   const authorize = t.mock.fn(async () => 'single-use-code');
-  const start = Date.now();
-  const result = await signIn(origin, authorize);
-  assert.deepEqual(authorize.mock.calls[0].arguments, [clientId, scopes]);
-  assert.equal(send.mock.calls[1].arguments[0], origin + '/auth/mobile/google');
+  const result = await signIn(authorize);
+  assert.deepEqual(authorize.mock.calls[0].arguments, [config.clientId, config.scopes]);
+  assert.deepEqual(
+    send.mock.calls.map((call) => call.arguments[0]),
+    [ORIGIN + '/auth/mobile/config', ORIGIN + '/auth/mobile/google']
+  );
   assert.equal(send.mock.calls[1].arguments[1].body, '{"code":"single-use-code"}');
-  assert.equal(result.origin, origin);
-  assert.ok(result.expiresAt >= start + 3600000 && result.expiresAt <= Date.now() + 3600000);
-  assert.equal(send.mock.callCount(), 2);
+  assert.ok(validSession(result));
 });
 
-test('unexpected scopes and unbounded sessions fail closed', async (t) => {
-  const config = {clientId: 'test.apps.googleusercontent.com', scopes: ['openid']};
-  const send = t.mock.method(globalThis, 'fetch', async () => Response.json({token: 'fbm_test'}));
-  send.mock.mockImplementationOnce(async () => Response.json({...config, scopes: ['other']}));
+test('refuse redirects, unexpected scopes and unbounded sessions', async (t) => {
+  const redirect = () => Response.redirect('https://other.example', 307);
+  const send = t.mock.method(globalThis, 'fetch', async () => Response.json({token}));
   const authorize = t.mock.fn(async () => 'code');
-  await assert.rejects(signIn(origin, authorize), /configuration/);
+  send.mock.mockImplementationOnce(redirect);
+  await assert.rejects(signIn(authorize), /unavailable/);
+  send.mock.mockImplementationOnce(async () => Response.json({...config, scopes: ['other']}));
+  await assert.rejects(signIn(authorize), /configuration/);
   assert.equal(authorize.mock.callCount(), 0);
   send.mock.mockImplementationOnce(async () => Response.json(config));
-  await assert.rejects(signIn(origin, authorize), /lifetime/);
+  await assert.rejects(signIn(authorize), /lifetime/);
+  send.mock.mockImplementation(async () => redirect());
+  send.mock.mockImplementationOnce(async () => Response.json(config));
+  await assert.rejects(signIn(authorize), /redirect/);
 });

@@ -1,7 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, Alert, BackHandler, Linking, NativeModules, StatusBar} from 'react-native';
 import WebView from 'react-native-webview';
-import {signIn, type Session} from './api';
+import {ORIGIN, isPaperless, validSession, signIn, type Session} from './api';
 import {local, page} from './pages';
 
 const vault = NativeModules.DeviceSession;
@@ -23,16 +23,15 @@ export default function App() {
       .catch(() => Alert.alert('Could not clear session', 'Clear app storage in Android settings.'));
   }
 
-  async function connect(site?: string) {
+  async function connect(restore = false) {
     setBusy(true);
     try {
-      const next: Session | null =
-        site === undefined
-          ? JSON.parse(await vault.read())
-          : await signIn(site, (id, scopes) => NativeModules.GoogleAccess.authorize(id, scopes));
-      if (!next || !(next.expiresAt > Date.now())) return signedOut();
-      await vault.attach(next.origin, next.token);
-      if (site !== undefined) await vault.save(JSON.stringify(next));
+      const next: Session | null = restore
+        ? JSON.parse(await vault.read())
+        : await signIn((id, scopes) => NativeModules.GoogleAccess.authorize(id, scopes));
+      if (!validSession(next)) return signedOut();
+      await vault.attach(next.token);
+      if (!restore) await vault.save(JSON.stringify(next));
       setSession(next);
     } catch (error) {
       signedOut();
@@ -43,7 +42,7 @@ export default function App() {
   }
 
   useEffect(() => {
-    void connect();
+    void connect(true);
   }, []);
   useEffect(() => {
     if (!session) return;
@@ -61,21 +60,6 @@ export default function App() {
     return () => back.remove();
   }, [offline]);
 
-  function navigate(url: string) {
-    if (url === 'about:blank') return true;
-    if (session && url.startsWith(session.origin + '/')) {
-      if (url.startsWith(session.origin + '/auth/google')) {
-        signedOut();
-        return false;
-      }
-      return true;
-    }
-    if (!session && url === local) return true;
-    if (url.startsWith('https://') && !url.startsWith(local))
-      Linking.openURL(url).catch(() => Alert.alert('Unable to open the link.'));
-    return false;
-  }
-
   return (
     <>
       <StatusBar backgroundColor="#fffffd" barStyle="dark-content" />
@@ -83,15 +67,17 @@ export default function App() {
         <ActivityIndicator style={{flex: 1}} />
       ) : (
         <WebView
-          key={session?.origin ?? (offline ? 'builder' : 'login')}
+          key={session ? 'online' : offline ? 'builder' : 'login'}
           ref={web}
-          source={session ? {uri: session.origin + '/school'} : offline ? preview : login}
+          source={session ? {uri: ORIGIN + '/school'} : offline ? preview : login}
           allowFileAccess={false}
           thirdPartyCookiesEnabled={false}
-          originWhitelist={['*']}
-          onShouldStartLoadWithRequest={(request) => navigate(request.url)}
+          originWhitelist={[ORIGIN, local]}
           onOpenWindow={({nativeEvent: {targetUrl}}) => {
-            if (navigate(targetUrl))
+            if (!session) return;
+            if (/^https:\/\/(docs\.google\.com|forms\.gle)\//.test(targetUrl))
+              Linking.openURL(targetUrl).catch(() => Alert.alert('Unable to open the link.'));
+            else if (isPaperless(targetUrl))
               web.current?.injectJavaScript('location.assign(' + JSON.stringify(targetUrl) + ');true;');
           }}
           onNavigationStateChange={(state) => {
@@ -104,13 +90,12 @@ export default function App() {
           }
           onMessage={({nativeEvent: {data, url}}) => {
             if (session) {
-              if (data === 'signed-out' && (url === session.origin || url.startsWith(session.origin + '/')))
-                signedOut();
+              if (data === 'signed-out' && (url === ORIGIN || url.startsWith(ORIGIN + '/'))) signedOut();
             } else if (url === local || url + '/' === local || url === 'about:blank') {
               // Android can report about:blank for loadDataWithBaseURL on bundled pages.
               if (offline) setOffline(false);
               else if (data === 'preview:') setOffline(true);
-              else void connect(data);
+              else if (data === 'sign-in') void connect();
             }
           }}
         />

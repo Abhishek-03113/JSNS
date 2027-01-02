@@ -35,10 +35,10 @@ public final class DeviceSession extends ReactContextBaseJavaModule {
     }
 
     // The web frontend uses same-origin requests. Never expose the credential to page scripts.
-    @ReactMethod public void attach(String origin, String token, Promise result) {
+    @ReactMethod public void attach(String token, Promise result) {
         UiThreadUtil.runOnUiThread(() -> {
             String cookie = "__Host-paperless_mobile=" + token + "; Path=/; HttpOnly; Secure; SameSite=Strict";
-            android.webkit.CookieManager.getInstance().setCookie(origin, cookie, accepted -> {
+            android.webkit.CookieManager.getInstance().setCookie(PaperlessWebView.ORIGIN, cookie, accepted -> {
                 if (accepted) result.resolve(null);
                 else result.reject("cookie", "Could not start the session. Update Android System WebView.");
             });

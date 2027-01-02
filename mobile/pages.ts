@@ -27,29 +27,19 @@ export function page(name: 'login' | 'builder') {
   // Follow the language switch on the shared header.
   html = html.replace('</head>', '<style>html:lang(mr) .en,html:lang(en) .mr{display:none}</style></head>');
   if (name === 'login') {
-    html = html
-      .replace(
-        '<a class="btn btn-primary btn-lg" id="go"',
-        `
-      <div class="field"><label for="site"><span class="en">Paperless site</span><span class="mr">Paperless संकेतस्थळ</span></label>
-      <input id="site" type="url" autocomplete="url" placeholder="https://school.example.org"></div>
-      <a class="btn btn-primary btn-lg" id="go"`
-      )
-      .replace(
-        '</body>',
-        `<script>
+    html = html.replace(
+      '</body>',
+      `<script>
         if (!window.AbortSignal || !AbortSignal.any) {
           const warning = document.createElement('p');
           warning.className = 'status error';
           warning.textContent = 'Update Android System WebView to use all Paperless features.';
           document.getElementById('go').before(warning);
         }
-        const site = document.getElementById('site');
-        site.value = localStorage.getItem('site') || '';
+        localStorage.removeItem('site');
         document.getElementById('go').onclick = event => {
           event.preventDefault();
-          localStorage.setItem('site',site.value);
-          window.ReactNativeWebView.postMessage(site.value);
+          window.ReactNativeWebView.postMessage('sign-in');
         };
         const preview = document.createElement('button');
         preview.className = 'text-btn';
@@ -57,7 +47,7 @@ export function page(name: 'login' | 'builder') {
         preview.onclick = () => window.ReactNativeWebView.postMessage('preview:');
         document.getElementById('go').after(preview);
       </script></body>`
-      );
+    );
   } else {
     html = html
       .replace('<body ', '<body data-preview ')
