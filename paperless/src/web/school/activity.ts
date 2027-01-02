@@ -13,7 +13,7 @@ import { box, el } from "../ui/dom.ts";
 import { chip, hint } from "../ui/layout.ts";
 import { run } from "../ui/save.ts";
 import { classLabel, type Section, type SchoolPage } from "./page.ts";
-import { STOCK_LABELS } from "./stock.ts";
+import { stockKindLabel } from "./stock.ts";
 
 type Entry = Omit<AuditEntry, "createdAt"> & { createdAt: string };
 /** As stored: whatever the record held then. Older entries may lack newer fields. */
@@ -100,7 +100,7 @@ const READERS: Record<AuditEntry["subject"], Reader> = {
     const { t } = page;
     const one = (after ?? before)!;
     return {
-      about: `${t(STOCK_LABELS[one.kind as StockEntryKind])}, ${t(`attendance.${text(one.classGroup)}` as MessageKey)}`,
+      about: `${t(stockKindLabel(one.kind as StockEntryKind))}, ${t(`attendance.${text(one.classGroup)}` as MessageKey)}`,
       facts: facts([[t("attendance.date"), (s) => formatDate(text(s.date))], [t("meals.kg"), (s) => quantities(page, s)]], before, after),
     };
   },

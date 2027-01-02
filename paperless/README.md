@@ -57,7 +57,7 @@ Rules worth knowing:
 - A class that wasn't marked is reported as missing. It is never counted as zero or as full attendance.
 - Plates served = children present. Use = plates × grams per child for the day's dish.
 - Each week of the month follows one of up to six weekly menus. By default weeks 1, 3 and 5 follow the first and weeks 2, 4 and 6 the second. Any day can differ. Weeks start on Sunday, and Sundays are holidays.
-- Stock is a list of dated entries. Setting up a school asks for the remaining stock once; each month then shows it beside that month's deliveries, purchases, losses and use. The closing balance carries into the next month unless a counted opening balance is entered.
+- Stock is a list of dated entries. Setting up a school asks for the previous balance once. The stock page has one form for every kind of entry, and a register that adds them up. Its words are those of the school's workbook. The closing balance carries into the next month unless a counted opening balance is entered.
 - Changed menus, quantities and rates apply from a chosen month on, including to later months that have settings of their own. A menu can also be changed for one month only. Earlier months keep theirs.
 - In the Marathi version, actions such as Save, Edit and Close stay in English. School words are in Marathi, one word per thing.
 - What is typed but not saved stays on the device for 14 days, or until it is saved or the user signs out. Missing classes and negative stock give a warning and never block saving.

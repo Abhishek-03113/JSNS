@@ -44,18 +44,44 @@
 .dish-items .check { min-height: 44px; }
 .dish-items .check input { width: 20px; height: 20px; }
 
-/* Stock: a wide sheet like the register, and a card for each item on phones */
-.stock-sheet .input.count { width: 84px; }
-.stock-box { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+/* Stock: the entry form, this month's entries, then the register */
+.stock-form { display: flex; flex-direction: column; gap: 20px; }
+.stock-what { display: flex; flex-wrap: wrap; gap: 16px; }
+.stock-what .field { width: 280px; max-width: 100%; }
+.stock-what .date-button { width: auto; background: var(--surface-field); border: 1.5px solid var(--border-field); }
+.stock-boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 16px; padding-top: 20px; border-top: 1px solid var(--border-subtle); }
+.stock-boxes .input.count { width: 100%; }
+.stock-form .btn-primary { min-width: 120px; }
+.stock-entries .row { flex-wrap: nowrap; justify-content: flex-end; }
+.stock-entries td:nth-child(-n+2) { white-space: nowrap; }
+.stock-register thead th:nth-child(n), .stock-entries thead th { text-align: center; line-height: 16px; }
+.stock-form .row, .stock-entries .row { margin: 0; }
+.stock-register td:first-child { font-weight: 500; }
+.stock-register .num { font-variant-numeric: tabular-nums; }
+.stock-register .stock-group th { height: 36px; text-align: left; background: var(--surface-page); color: var(--text-secondary); font-size: var(--text-sm); font-weight: 600; }
+.stock-register td:last-child { background: var(--surface-hover); }
+@media (min-width: 861px) {
+  .stock-register .data-table, table.stock-register { table-layout: fixed; }
+  .stock-register thead th:first-child { width: 18%; }
+  .stock-register thead th { height: 52px; padding-block: 8px; white-space: normal; }
+  .stock-register tr > :nth-child(n+2) { border-left: 1px solid var(--border-subtle); }
+}
 @media (max-width: 860px) {
-  .stock-sheet { border: 0; background: none; overflow: visible; }
-  .stock-sheet .data-table, .stock-sheet tbody { display: block; }
-  .stock-sheet thead { display: none; }
-  .stock-sheet tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; padding: 16px; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-panel); }
-  .stock-sheet td, .stock-sheet td.num { display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 4px; height: auto; padding: 0; border: 0; text-align: left; font-variant-numeric: tabular-nums; }
-  .stock-sheet td::before { content: attr(data-label); font-size: var(--text-xs); line-height: 16px; color: var(--text-muted); }
-  .stock-sheet td:first-child { grid-column: 1 / -1; font-size: 16px; font-weight: 600; }
-  .stock-sheet td:first-child::before { content: none; }
-  .stock-sheet .input.count { width: 100%; }
-  .stock-box { width: 100%; }
+  .stock-boxes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .stock-entries .data-table, .stock-entries tbody, .stock-register .data-table, .stock-register tbody { display: block; }
+  .stock-entries thead, .stock-register thead { display: none; }
+  .stock-entries tr { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; align-items: baseline; padding: 8px 12px; border-top: 1px solid var(--border-subtle); }
+  .stock-entries tr:first-child { border-top: 0; }
+  .stock-entries td { height: auto; padding: 4px 0; border: 0; white-space: normal !important; }
+  .stock-entries td:nth-child(2) { font-weight: 500; }
+  .stock-entries td:nth-child(n+3) { grid-column: 1 / -1; }
+  .stock-entries .row { justify-content: flex-start; }
+  .stock-register tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; padding: 12px; border-top: 1px solid var(--border-subtle); }
+  .stock-register td, .stock-register td.num { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; gap: 2px; height: auto; padding: 0; border: 0; text-align: left; }
+  .stock-register td:last-child { background: none; }
+  .stock-register td::before { content: attr(data-label); font-size: var(--text-xs); line-height: 16px; color: var(--text-muted); }
+  .stock-register td:first-child { grid-column: 1 / -1; font-size: 16px; font-weight: 600; }
+  .stock-register td:first-child::before { content: none; }
+  .stock-register tbody .stock-group { display: block; padding: 0; }
+  .stock-register .stock-group th { display: block; height: auto; padding: 8px 12px; }
 }

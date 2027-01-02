@@ -12,7 +12,7 @@ export const daily = {
   "task.today": ["Today's attendance", "आजची उपस्थिती"],
   "task.earlierDays": ["Earlier days not complete: {count}", "आधीचे अपूर्ण दिवस: {count}"],
   "task.unsaved": ["{date}: typed but not saved", "{date}: भरले, पण Save केलेले नाही"],
-  "task.stock": ["Fill remaining stock", "शिल्लक साठा भरा"],
+  "task.stock": ["Fill the previous balance", "मागील शिल्लक भरा"],
   "task.shortage": ["Stock is short: {items}", "साठा कमी दिसतो: {items}"],
   "task.udise": ["Add the UDISE code for reports", "अहवालांसाठी यू-डायस क्रमांक भरा"],
   "tip.today": ["Type how many children are present in each class and press Save. Absent, totals and the meal are worked out from it.", "प्रत्येक वर्गातील हजर मुलांची संख्या भरा आणि Save दाबा. गैरहजर, एकूण व आहार आपोआप निघतो."],

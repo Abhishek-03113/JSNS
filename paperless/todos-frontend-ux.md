@@ -18,7 +18,7 @@ Ticked items are in the app. Each one says where it lives, so it can be checked 
 - [x] Optional one-line tips on first use, in place of the tour (`src/web/school/tip.ts`)
 - [x] Attendance: completion bar, Enter and arrow keys, save bar, zero shown apart from empty
 - [x] Meals: edit a day from the calendar, choose whether a change is for one month or from then on
-- [x] Stock: live balances, shortage warnings, confirmation before removing
+- [x] Stock: one entry form, live balances, shortage warnings, confirmation before removing (`src/web/school/stock.ts`, `stockRegister.ts`)
 - [x] Reports: preview, print and download
 - [x] Activity in words instead of stored values (`src/web/school/activity.ts`)
 

@@ -147,7 +147,7 @@ function stockStep(page: SchoolPage, goTo: GoTo): HTMLElement {
       update();
     }, { key: keyOf(group, item), describe: `${t(`food.${item}`)}, ${t(`attendance.${group}`)}, ${t("meals.kg")}` });
   const sheet = table(
-    [{ label: t("meals.item") }, ...groups.map((group) => ({ label: `${t(`attendance.${group}`)}, ${t("meals.kgShort")}`, isFill: true }))],
+    [{ label: t("stock.item") }, ...groups.map((group) => ({ label: `${t(`attendance.${group}`)}, ${t("meals.kgShort")}`, isFill: true }))],
     FOOD_ITEMS.map((item) => ({ cells: [t(`food.${item}`), ...groups.map((group) => input(group, item))] })),
   );
   moveByKeys(sheet, () => bar.element.querySelector<HTMLElement>("button:not([disabled])"));
