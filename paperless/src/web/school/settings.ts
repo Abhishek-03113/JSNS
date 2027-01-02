@@ -52,7 +52,6 @@ export const settings =
   async (page, host) => {
     const { t } = page;
     const list = el("div", "panel");
-    list.dataset.tour = "settings";
     for (const [name, setting] of Object.entries(SETTINGS) as [SettingName, Setting][]) {
       const box = el("details", "setting");
       const body = el("div", "setting-body");

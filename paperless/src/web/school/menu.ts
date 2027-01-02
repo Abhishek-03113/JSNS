@@ -231,7 +231,7 @@ export const menu: Section = async (page, host) => {
   }
 
   function monthTable(): HTMLElement[] {
-    const facts = (["meals.workingDays", "meals.cookedDays", "meals.plates", "meals.cost"] as const).map((label) => ({ label: t(label), isNumber: true }));
+    const facts = (["meals.workingDays", "meals.cookedDays", "today.plates", "meals.cost"] as const).map((label) => ({ label: t(label), isNumber: true }));
     const rows = CLASS_GROUP_KEYS.filter((group) => account.groups[group].strength || account.groups[group].plates).map((group) => {
       const { cookedDays, plates, cost } = account.groups[group];
       return { cells: [t(`attendance.${group}`), account.workingDays, cookedDays, plates, cost] };
@@ -244,7 +244,6 @@ export const menu: Section = async (page, host) => {
     const side = el("div", "side");
     side.append(patternChoice());
     const main = el("div", "main");
-    main.dataset.tour = "menu";
     const head = el("div", "field-head");
     head.append(el("h2", "section-title", monthLabel(language, month)), el("span", "hint", t("menu.dayHint")));
     main.append(head, calendar(), ...dayEditor());

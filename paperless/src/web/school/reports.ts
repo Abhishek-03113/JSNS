@@ -53,7 +53,6 @@ export const reports: Section = async (page, host) => {
   const { reports: listings } = await page.get<{ reports: ReportListing[] }>("/reports");
   const preview = el("div", "workspace");
   const list = el("div", "workspace");
-  list.dataset.tour = "reports";
   for (const group of GROUPS) {
     const box = panel();
     const head = el("div", "field-head");

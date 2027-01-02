@@ -12,7 +12,7 @@ import { SETTINGS, settings, type SettingName } from "./school/settings.ts";
 import { classesStep, nameStep, readyStep } from "./school/setup.ts";
 import { stock } from "./school/stock.ts";
 import { today } from "./school/today.ts";
-import { drawTour, goToStop } from "./school/tour.ts";
+import { openTour } from "./school/tour.ts";
 
 interface Place {
   nav: string;
@@ -73,13 +73,12 @@ async function draw() {
       );
     } else if (justSetUp === school.id && place === PLACES.today) {
       const leave = () => (justSetUp = null);
-      next.append(readyStep(page, () => (leave(), void draw().then(() => goToStop(0, t, open))), () => (leave(), void draw())));
+      next.append(readyStep(page, () => (leave(), void draw().then(() => openTour(language))), () => (leave(), void draw())));
     } else await place.draw(page, next);
     if (turn !== drawing) return;
     const key = (document.activeElement as HTMLElement | null)?.dataset.key;
     view.replaceChildren(next);
     if (key) next.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
-    drawTour(t, open);
   } catch (error) {
     if (turn !== drawing) return;
     const box = panel();
@@ -120,7 +119,7 @@ $("language").onclick = () => {
   storeLanguage(storedLanguage() === "mr" ? "en" : "mr");
   void draw();
 };
-$("tour").onclick = () => void goToStop(0, translator(storedLanguage()), open);
+$("tour").onclick = () => openTour(storedLanguage());
 document.addEventListener("click", (event) => {
   const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="/school"]');
   if (!link || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;

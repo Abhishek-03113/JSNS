@@ -241,7 +241,6 @@ function entryTable(page: SchoolPage, { records }: AttendanceView, showPlates: (
     ...rows.map((row) => ({ cells: [classLabel(row.schoolClass), row.strength, row.present, row.absent, row.action] })),
     ...[...totals].map(([scope, cells]) => ({ cells: [t(`attendance.${scope}`), cells.strength, cells.present, cells.absent, cells.note], isTotal: true })),
   ]);
-  entries.dataset.tour = "fill";
   const foot = el("div", "row");
   foot.append(save, rest, holiday, status);
   update();
@@ -252,10 +251,9 @@ function entryTable(page: SchoolPage, { records }: AttendanceView, showPlates: (
 function mealPanel(page: SchoolPage, day: DaySummary) {
   const { t } = page;
   const box = panel(t("today.meal"));
-  box.dataset.tour = "auto";
   const body = el("div", "rows");
   body.style.gap = "12px";
-  body.append(factRow(t("meals.plates"), el("span", "skeleton word")), factRow(t("meals.cost"), el("span", "skeleton word")));
+  body.append(factRow(t("today.plates"), el("span", "skeleton word")), factRow(t("meals.cost"), el("span", "skeleton word")));
   box.append(el("p", "hint", t("today.mealHint")), body);
 
   let plates: ByClassGroup<number> | null = null;
@@ -286,7 +284,7 @@ function mealPanel(page: SchoolPage, day: DaySummary) {
       );
       how.open = isOpen;
       facts.replaceChildren(
-        factRow(t("meals.plates"), figure(String(total(() => 1)))),
+        factRow(t("today.plates"), figure(String(total(() => 1)))),
         ...items.map((item) => factRow(t("today.itemUsed", { item: t(`food.${item}`) }), figure(`${total((group) => (grams[group][item] ?? 0) / 1000).toLocaleString("en-IN", { maximumFractionDigits: 3 })} ${t("meals.kgShort")}`))),
         factRow(t("meals.cost"), figure(total((group) => norms.costPerPlate[group]).toLocaleString("en-IN", { maximumFractionDigits: 2 }))),
         ...(plates ? [how] : []),

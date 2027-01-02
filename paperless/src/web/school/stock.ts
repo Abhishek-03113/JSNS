@@ -145,7 +145,6 @@ function groupStock(page: SchoolPage, account: MealView["account"], group: Class
     ],
     rows,
   );
-  sheet.dataset.tour = "stock";
 
   const filters = el("div", "filters");
   const kind = selectInput(KINDS.map(({ kind, label }) => ({ value: kind, label: t(label) })), draft.kind, (value) => {
