@@ -27,7 +27,7 @@ interface Group {
   /** Whether everything the reports need has been entered. */
   status(page: SchoolPage): Promise<HTMLElement>;
 }
-const pick = ({ shown, look }: SchoolPage, period: ReportPeriod) => (value: string) => look({ periods: { ...shown.periods, [period]: value } });
+const pick = ({ look }: SchoolPage, period: ReportPeriod) => (value: string) => look({ periods: { [period]: value } });
 const GROUPS: Group[] = [
   {
     label: "report.forMonth",
@@ -102,17 +102,17 @@ function trend(page: SchoolPage): HTMLElement {
   const { t } = page;
   const range = { from: addDays(today(), -TREND_DAYS), to: today() };
   let scope: Scope = "school";
-  let days: DaySummary[] | null = null;
+  let loaded: { path: string; days: DaySummary[] } | null = null;
   const chart = box("");
-  const draw = async (): Promise<Node[]> => {
-    days ??= (await page.get<AttendanceView>(`/attendance?from=${range.from}&to=${range.to}`)).days;
-    const points = days.filter((day) => !day.isHoliday).map((day) => ({ label: formatDate(day.date), percent: attendancePercent(day.totals[scope]) }));
+  const draw = async (signal: AbortSignal): Promise<Node[]> => {
+    const path = `/attendance?from=${range.from}&to=${range.to}`;
+    if (loaded?.path !== path) loaded = { path, days: (await page.get<AttendanceView>(path, signal)).days };
+    const points = loaded.days.filter((day) => !day.isHoliday).map((day) => ({ label: formatDate(day.date), percent: attendancePercent(day.totals[scope]) }));
     return [trendChart(points, `${t("attendance.trend")}, ${t(`attendance.${scope}`)}`, t("state.notMarked"))];
   };
   const load = () => void loadInto(chart, skeletonLines(3), draw);
   const setRange = (end: "from" | "to") => (value: string) => {
     range[end] = value;
-    days = null;
     if (range.to >= range.from) load();
   };
   const setScope = (value: string) => {
@@ -126,7 +126,7 @@ function trend(page: SchoolPage): HTMLElement {
     labelled(t("attendance.group"), selectInput(SCOPES.map((value) => ({ value, label: t(`attendance.${value}`) })), scope, setScope, { isReady: true })),
   );
   const part = disclosure(t("attendance.trend"), filters, chart);
-  part.addEventListener("toggle", () => part.open && !days && load());
+  part.addEventListener("toggle", () => part.open && !loaded && load());
   return part;
 }
 

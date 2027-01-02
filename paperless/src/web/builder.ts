@@ -34,7 +34,7 @@ interface Quiz {
 const drafts = new DraftStore<Quiz>("quiz");
 const DRAFT = "current";
 
-let quiz: Quiz | null = drafts.get(DRAFT);
+let quiz: Quiz | null = null;
 let filter: Filter = "all";
 let isMaking = false;
 let made: MadeForm | null = null;
@@ -288,12 +288,17 @@ document.addEventListener("drop", (event) => {
   if (dropped) void readFile(dropped);
 });
 
-fillSettings();
-if (quiz) showStart(false);
 startLanguage(draw);
 startShell().then(
   (found) => {
     me = found;
+    // A paper opened before this was known has nowhere to be kept until now.
+    if (quiz) keepDraft();
+    else if ((quiz = drafts.get(DRAFT))) {
+      fillSettings();
+      showStart(false);
+      return draw();
+    }
     drawCounts();
     drawMaking();
   },

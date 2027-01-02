@@ -10,7 +10,7 @@ import type { SchoolPage } from "./page.ts";
 type Figures = MealView["account"]["groups"]["1-5"];
 /** An entry being filled in: it counts at once, in place of its saved version. */
 export interface StockPreview {
-  savedId: string | null;
+  id: string;
   kind: StockEntryKind;
   quantityOf(item: FoodItem): number;
 }
@@ -23,7 +23,7 @@ const kilograms = (quantity: number) => (quantity ? quantity.toLocaleString("en-
 
 function lineOf(item: FoodItem, figures: Figures, preview: StockPreview): Record<(typeof COLUMNS)[number], number> {
   const typed = (kind: StockEntryKind) => (preview.kind === kind ? preview.quantityOf(item) : 0);
-  const total = (kind: StockEntryKind) => roundNoise((figures.entries as StockRecord[]).filter((entry) => entry.kind === kind && entry.id !== preview.savedId).reduce((sum, entry) => sum + (entry.quantities[item] ?? 0), typed(kind)));
+  const total = (kind: StockEntryKind) => roundNoise((figures.entries as StockRecord[]).filter((entry) => entry.kind === kind && entry.id !== preview.id).reduce((sum, entry) => sum + (entry.quantities[item] ?? 0), typed(kind)));
   const opening = preview.kind === "opening" ? typed("opening") : figures.opening[item];
   const line = { opening, received: total("received"), purchased: total("purchased"), spoiled: total("spoiled"), used: figures.used[item] };
   return { ...line, closing: roundNoise(opening + line.received + line.purchased - line.spoiled - line.used) };

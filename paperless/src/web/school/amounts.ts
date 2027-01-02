@@ -5,7 +5,7 @@ import { monthLabel } from "../../school/i18n.ts";
 import { rationOf, STANDARD_ALLOWANCE } from "../../school/meals/defaultNorms.ts";
 import { FOOD_ITEMS, type MealNorms } from "../../school/meals/norms.ts";
 import type { MealView } from "../../school/service.ts";
-import { DraftStore } from "../lib/drafts.ts";
+import { FieldDrafts } from "../lib/drafts.ts";
 import { button } from "../ui/button.ts";
 import { box, el, show } from "../ui/dom.ts";
 import { datePicker } from "../ui/datePicker.ts";
@@ -18,7 +18,7 @@ import type { Section, SchoolPage } from "./page.ts";
 
 /** Figures typed but not saved, by name. There is a draft, even an empty one, while the page is being edited. */
 type Draft = Record<string, string>;
-const drafts = new DraftStore<Draft>("amounts");
+const drafts = new FieldDrafts<string>("amounts");
 const EFFECTIVE_FROM = "effectiveFrom";
 
 /** One figure that can be changed. */
@@ -107,8 +107,11 @@ function figuresPage(page: SchoolPage, norms: MealNorms, draft: Draft | null, { 
       }
       const next = structuredClone({ ...norms, effectiveFrom: typed[EFFECTIVE_FROM] ?? norms.effectiveFrom });
       for (const { figure, input } of shown) if (typed[figure.key]) figure.apply(next, Number(input.value));
+      const sent = { ...typed };
+      const originals = { ...Object.fromEntries(shown.map(({ figure }) => [figure.key, String(figure.value ?? "")])), [EFFECTIVE_FROM]: norms.effectiveFrom };
       await page.send("PUT", "/meals/norms", { month: page.shown.month, norms: next });
-      drafts.delete(key);
+      // Without a draft, editing was cancelled meanwhile.
+      if (drafts.get(key)) drafts.settleFields(key, sent, originals);
       await page.refresh("state.saved");
     },
   });

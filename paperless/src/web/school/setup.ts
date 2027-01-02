@@ -32,8 +32,8 @@ export function startSetup(host: HTMLElement, onAdded: (id: string) => Promise<v
     draftKey: "newSchool",
     fields: [{ name: "name", label: t("school.name"), kind: "text", isRequired: true }],
     submitLabel: t("action.continue"),
-    async onSubmit(entered) {
-      const { school } = await api<{ school: { id: string } }>("POST", "/api/schools", entered);
+    async onSubmit(entered, id) {
+      const { school } = await api<{ school: { id: string } }>("POST", "/api/schools", { ...entered, id });
       offerTips(school.id);
       await onAdded(school.id);
     },
@@ -47,28 +47,41 @@ export function setupStep(page: SchoolPage, host: HTMLElement, step: SetupStep, 
   else host.append(readyStep(page, step === "readyWithStock", goTo));
 }
 
+/** The step is left once this is saved, so nothing can be typed meanwhile. */
+async function whileLocked(controls: Iterable<HTMLInputElement | HTMLSelectElement>, save: () => Promise<void>) {
+  const locked = [...controls];
+  for (const control of locked) control.disabled = true;
+  try {
+    await save();
+  } finally {
+    for (const control of locked) control.disabled = false;
+  }
+}
+
 interface ClassesDraft {
   from: number;
   to: number;
   /** As typed, by grade. */
   enrolled: Record<number, string>;
+  /** Of the classes to add, by grade. Trying again sends the same ones. */
+  ids: Record<number, string>;
 }
 const classDrafts = new DraftStore<ClassesDraft>("setupClasses");
 
 function classesStep(page: SchoolPage, goTo: GoTo): HTMLElement {
   const { t, school } = page;
-  const draft = classDrafts.get(school.id) ?? { from: 1, to: 8, enrolled: {} };
+  const draft = classDrafts.get(school.id) ?? { from: 1, to: 8, enrolled: {}, ids: {} };
   const grades = Array.from({ length: MAX_GRADE }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
   const fields = box("setup-classes");
 
   const entered = () =>
     Array.from({ length: draft.to - draft.from + 1 }, (_, i) => draft.from + i)
-      .map((grade) => ({ grade, section: "", enrolled: Number(draft.enrolled[grade] || 0) }))
+      .map((grade) => ({ id: (draft.ids[grade] ??= crypto.randomUUID()), grade, section: "", enrolled: Number(draft.enrolled[grade] || 0) }))
       .filter(({ enrolled }) => enrolled > 0);
   const bar = saveBar({
     label: t("action.continue"),
     async onSave() {
-      await page.send("POST", "/classes/batch", { classes: entered() });
+      await whileLocked([first, last, ...fields.querySelectorAll("input")], () => page.send("POST", "/classes/batch", { classes: entered() }));
       classDrafts.delete(school.id);
       await goTo("stock");
     },
@@ -111,7 +124,7 @@ function classesStep(page: SchoolPage, goTo: GoTo): HTMLElement {
   return frame(2, t("setup.classesTitle"), t("setup.classesHint"), range, fields, hint(t("setup.sectionsLater")), bar.element);
 }
 
-/** As typed, by class group and item. */
+/** As typed, by class group and item, with the id of each group's entry. */
 const stockDrafts = new DraftStore<Record<string, string>>("setupStock");
 
 /** What remained last month, the one stock figure the app can't work out. */
@@ -121,6 +134,7 @@ function stockStep(page: SchoolPage, goTo: GoTo): HTMLElement {
   const typed = stockDrafts.get(school.id) ?? {};
   const groups = CLASS_GROUP_KEYS.filter((group) => page.classes.some(({ grade }) => classGroupOf(grade) === group));
   const keyOf = (group: ClassGroupKey, item: FoodItem) => `${group} ${item}`;
+  const idKeyOf = (group: ClassGroupKey) => `${group} id`;
   const enteredFor = (group: ClassGroupKey): Quantities => Object.fromEntries(FOOD_ITEMS.filter((item) => typed[keyOf(group, item)]).map((item) => [item, Number(typed[keyOf(group, item)])]));
 
   const bar = saveBar({
@@ -130,7 +144,10 @@ function stockStep(page: SchoolPage, goTo: GoTo): HTMLElement {
       for (const group of groups) {
         const quantities = enteredFor(group);
         if (!Object.keys(quantities).length) continue;
-        await page.send("POST", "/meals/stock", { kind: "opening", classGroup: group, date: firstDateOf(month), quantities });
+        typed[idKeyOf(group)] ??= crypto.randomUUID();
+        stockDrafts.set(school.id, typed);
+        const entry = { id: typed[idKeyOf(group)], kind: "opening", classGroup: group, date: firstDateOf(month), quantities };
+        await whileLocked(sheet.querySelectorAll("input"), () => page.send("POST", "/meals/stock", entry));
         // If the other class group fails, this one isn't sent again.
         for (const item of FOOD_ITEMS) delete typed[keyOf(group, item)];
         stockDrafts.set(school.id, typed);

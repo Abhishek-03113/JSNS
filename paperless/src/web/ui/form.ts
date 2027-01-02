@@ -21,6 +21,8 @@ type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 /** What was typed in a form, as text, by field. */
 const drafts = new DraftStore<Record<string, string>>("form");
+/** Where a draft keeps the id of what it adds. */
+const ID = "#id";
 
 const asText = (field: Field, value: FieldValue) => (field.kind === "yesNo" ? (value === true ? "yes" : value === false ? "no" : "") : String(value ?? ""));
 
@@ -48,13 +50,29 @@ function readControl(field: Field, control: Control): FieldValue {
   return text;
 }
 
-/** `draftKey` names the form, so what is typed in it survives a refresh. */
-export function createForm(input: { draftKey: string; fields: Field[]; values?: FormValues; submitLabel: string; onSubmit: (values: FormValues) => Promise<void>; onCancel?: () => void }): HTMLFormElement {
+interface FormInput {
+  /** Names the form, so what is typed in it survives a refresh. */
+  draftKey: string;
+  fields: Field[];
+  values?: FormValues;
+  submitLabel: string;
+  /** `id` is for something new. It stays the same when the form is sent again, so nothing is added twice. */
+  onSubmit: (values: FormValues, id: string) => Promise<void>;
+  onCancel?: () => void;
+  /** What has been added before. A draft of one of these was saved after all, when the answer was lost. */
+  existing?: { id: string }[];
+}
+export function createForm(input: FormInput): HTMLFormElement {
   const { fields, values = {}, draftKey } = input;
   const t = words();
   const form = el("form", "form-grid");
   form.noValidate = true;
-  const typed = drafts.get(draftKey);
+  let typed = drafts.get(draftKey);
+  if (input.existing?.some(({ id }) => id === typed?.[ID])) {
+    drafts.delete(draftKey);
+    typed = null;
+  }
+  const id = typed?.[ID] ?? crypto.randomUUID();
   const controls = new Map<string, { control: Control; message: HTMLElement }>();
 
   for (const field of fields) {
@@ -88,7 +106,12 @@ export function createForm(input: { draftKey: string; fields: Field[]; values?: 
   }
   nest(form, box("row wide", ...actions));
 
-  form.oninput = () => drafts.set(draftKey, Object.fromEntries([...controls].map(([name, { control }]) => [name, control.value])));
+  const asDraft = () => ({ ...Object.fromEntries([...controls].map(([name, { control }]) => [name, control.value])), [ID]: id });
+  form.oninput = () => drafts.set(draftKey, asDraft());
+  const setBusy = (isBusy: boolean) => {
+    submit.setAttribute("aria-busy", String(isBusy));
+    for (const control of [submit, ...[...controls.values()].map(({ control }) => control)]) control.disabled = isBusy;
+  };
   const showError = (name: string, text: string): boolean => {
     const found = controls.get(name);
     if (!found) return false;
@@ -107,18 +130,19 @@ export function createForm(input: { draftKey: string; fields: Field[]; values?: 
     const entered: FormValues = Object.fromEntries(fields.map((field) => [field.name, readControl(field, controls.get(field.name)!.control)]));
     const missing = fields.find((field) => field.isRequired && (entered[field.name] === null || entered[field.name] === ""));
     if (missing) return void showError(missing.name, t("error.required"));
-    submit.disabled = true;
-    submit.setAttribute("aria-busy", "true");
-    const sent = drafts.get(draftKey);
-    drafts.delete(draftKey);
+    const sent = asDraft();
+    drafts.set(draftKey, sent);
+    setBusy(true);
     try {
-      await input.onSubmit(entered);
+      await input.onSubmit(entered, id);
+      drafts.settle(draftKey, sent);
     } catch (error) {
-      if (sent) drafts.set(draftKey, sent);
-      if (!showError(errorField(error) ?? "", errorText(error))) toast(errorText(error));
+      setBusy(false);
+      if (showError(errorField(error) ?? "", errorText(error))) return;
+      submit.focus();
+      toast(errorText(error));
     } finally {
-      submit.disabled = false;
-      submit.removeAttribute("aria-busy");
+      setBusy(false);
     }
   };
   return form;

@@ -2,7 +2,7 @@
 import { confirmDialog } from "../ui/dialog.ts";
 import { $ } from "../ui/dom.ts";
 import { api } from "./api.ts";
-import { clearDrafts, hasDrafts } from "./drafts.ts";
+import { clearDrafts, hasDrafts, openDrafts } from "./drafts.ts";
 import { showLanguage, storedLanguage, storeLanguage, words } from "./language.ts";
 
 export interface Me {
@@ -37,7 +37,7 @@ export function startLanguage(redraw: () => void) {
   draw();
 }
 
-/** Fills the header and wires sign out. Returns who is signed in. */
+/** Fills the header, wires sign out and opens the drafts of whoever is signed in, whom it returns. */
 export async function startShell(): Promise<Me> {
   if (document.body.dataset.navCurrent) markNav(document.body.dataset.navCurrent);
   $("signout").onclick = async () => {
@@ -49,6 +49,7 @@ export async function startShell(): Promise<Me> {
     location.href = "/";
   };
   const me = await api<Me>("GET", "/api/me");
+  openDrafts(me.user.email);
   $("account").textContent = me.user.email;
   if (me.user.picture) {
     const avatar = $<HTMLImageElement>("avatar");

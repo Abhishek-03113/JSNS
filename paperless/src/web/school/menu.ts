@@ -63,8 +63,7 @@ class MenuEditor {
       isFloating: true,
       before: [el("b", "section-title", t("menu.useThis")), scope(false, t("menu.fromMonth", { month })), scope(true, t("menu.onlyMonth", { month })), hint(t("menu.earlierStay")), undo],
       onSave: async () => {
-        await page.send("PUT", "/meals/norms", { month: page.shown.month, norms: { ...norms, weekPlans: [...plan.menus], weekOrder: [...plan.order] }, isOnlyThisMonth: plan.isOnlyThisMonth });
-        plan.forget();
+        await plan.saveWith(() => page.send("PUT", "/meals/norms", { month: page.shown.month, norms: { ...norms, weekPlans: [...plan.menus], weekOrder: [...plan.order] }, isOnlyThisMonth: plan.isOnlyThisMonth }));
         endTip(page.school.id, "menu");
         await page.refresh("state.saved");
       },

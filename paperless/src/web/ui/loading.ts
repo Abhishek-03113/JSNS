@@ -19,12 +19,21 @@ export const skeletonPage = () => [bar(""), bar("tall")];
 export function failure(error: unknown, onRetry: () => void): HTMLElement {
   return panel(undefined, el("p", "status error", errorText(error)), button(words()("action.retry"), onRetry));
 }
-/** Fills a place once its content has loaded. Failing offers another try in the same place. */
-export async function loadInto(host: HTMLElement, placeholder: HTMLElement[], load: () => Promise<Node[]>) {
+/** The load each place is waiting for. */
+const loads = new WeakMap<HTMLElement, AbortController>();
+/**
+ * Fills a place once its content has loaded. Failing offers another try in the same place. Loading it again
+ * cancels the load before, so a slow answer never replaces a newer one.
+ */
+export async function loadInto(host: HTMLElement, placeholder: HTMLElement[], load: (signal: AbortSignal) => Promise<Node[]>) {
+  loads.get(host)?.abort();
+  const controller = new AbortController();
+  loads.set(host, controller);
   host.replaceChildren(...placeholder);
   try {
-    host.replaceChildren(...(await load()));
+    const content = await load(controller.signal);
+    if (!controller.signal.aborted) host.replaceChildren(...content);
   } catch (error) {
-    if (!isAborted(error)) host.replaceChildren(failure(error, () => void loadInto(host, placeholder, load)));
+    if (!controller.signal.aborted && !isAborted(error)) host.replaceChildren(failure(error, () => void loadInto(host, placeholder, load)));
   }
 }
