@@ -24,6 +24,10 @@ export interface Config {
   databaseUrl: string;
   /** Max Postgres connections per instance (serverless: keep small). */
   dbPoolMax: number;
+  /** Requests one instance works on at a time. More are turned away at once, so that the rest stay quick. */
+  maxRequests: number;
+  /** One line per request with its route, status and time. */
+  logRequests: boolean;
   corsOrigins: string[];
   allowedEmails: string[];
   sessionDays: number;
@@ -57,6 +61,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     executorScriptId: env.APPS_SCRIPT_EXECUTOR_ID || "",
     databaseUrl: env.DATABASE_URL || "",
     dbPoolMax: Math.max(1, Number(env.DB_POOL_MAX || 3)),
+    maxRequests: Math.max(1, Number(env.MAX_REQUESTS || 20)),
+    logRequests: env.LOG_REQUESTS ? env.LOG_REQUESTS === "true" : !!env.VERCEL,
     corsOrigins: list(env.CORS_ORIGINS),
     allowedEmails: list(env.ALLOWED_EMAILS).map((e) => e.toLowerCase()),
     sessionDays: Number(env.SESSION_DAYS || 30),

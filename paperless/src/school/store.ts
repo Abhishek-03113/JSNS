@@ -99,6 +99,8 @@ export class SchoolStore {
   async change<T>(user: User, schoolId: string, work: (records: SchoolRecords) => Promise<T>): Promise<T> {
     const removed = new Set<string>();
     const done = this.sql.begin(async (tx) => {
+      // Waiting longer would only hold a connection that others need.
+      await tx`SELECT set_config('lock_timeout', '2s', true), set_config('statement_timeout', '5s', true)`;
       const [row] = await tx`
         SELECT 1 FROM schools s WHERE s.id = ${schoolId}
           AND EXISTS (SELECT 1 FROM school_users u WHERE u.school_id = s.id AND u.email = lower(${user.email}))

@@ -334,6 +334,35 @@ describe("closing a class and the activity log", () => {
   });
 });
 
+describe("under load", () => {
+  test("requests beyond the limit are turned away at once and the rest are answered", async () => {
+    const small = await createApp({ ...config, maxRequests: 2 });
+    try {
+      const results = await Promise.all(Array.from({ length: 6 }, () => small.fetch(new Request(BASE + "/api/schools", { headers: { cookie: teacher } }))));
+      expect(results.map((res) => res.status)).toEqual([200, 200, 503, 503, 503, 503]);
+      expect(results[2]!.headers.get("retry-after")).toBe("2");
+      expect(((await results[2]!.json()) as { error: { code: string } }).error.code).toBe("busy");
+      expect((await small.fetch(new Request(BASE + "/api/schools", { headers: { cookie: teacher } }))).status).toBe(200);
+    } finally {
+      await small.close();
+    }
+  });
+
+  test("a change stuck behind another gives up after two seconds and changes nothing", async () => {
+    const other = new SQL(DB_URL);
+    const before = await attendanceOn(TUESDAY);
+    try {
+      await other.begin(async (tx) => {
+        await tx`SELECT 1 FROM schools WHERE id = ${school.split("/").at(-1)} FOR NO KEY UPDATE`;
+        expect(await refusal("PUT", school + "/attendance", mark(TUESDAY, { "1A": [1, 29] }))).toEqual([503, "busy"]);
+      });
+    } finally {
+      await other.close();
+    }
+    expect(await attendanceOn(TUESDAY)).toEqual(before);
+  });
+});
+
 /** One file from a zip archive made without data descriptors. */
 function zipEntry(archive: Buffer, name: string): string {
   for (let at = 0; archive.readUInt32LE(at) === 0x04034b50; ) {
