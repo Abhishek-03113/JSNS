@@ -7,9 +7,10 @@ import { $, api, el, initShell, markNav } from "./lib/ui.ts";
 import { amounts } from "./school/amounts.ts";
 import { menu } from "./school/menu.ts";
 import { button, errorText, openPage, panel, type Section } from "./school/page.ts";
+import { recipes } from "./school/recipes.ts";
 import { reports } from "./school/reports.ts";
 import { SETTINGS, settings, type SettingName } from "./school/settings.ts";
-import { classesStep, nameStep, readyStep } from "./school/setup.ts";
+import { classesStep, nameStep, readyStep, stockStep } from "./school/setup.ts";
 import { stock } from "./school/stock.ts";
 import { today } from "./school/today.ts";
 import { openTour } from "./school/tour.ts";
@@ -22,6 +23,7 @@ interface Place {
 const PLACES: Record<string, Place> = {
   today: { nav: "today", title: "nav.dashboard", draw: today },
   meals: { nav: "meals", title: "nav.meals", draw: menu },
+  recipes: { nav: "meals", title: "nav.recipes", draw: recipes },
   stock: { nav: "meals", title: "nav.stock", draw: stock },
   amounts: { nav: "meals", title: "nav.amounts", draw: amounts },
   reports: { nav: "reports", title: "nav.reports", draw: reports },
@@ -37,8 +39,8 @@ function currentPlace(): Place {
 const SCHOOL_KEY = "school.selected";
 let schools: SchoolListing[] = [];
 const currentSchool = () => schools.find((school) => school.id === localStorage.getItem(SCHOOL_KEY)) ?? schools[0];
-/** The school whose classes were added just now, until the summary of what was filled in has been read. */
-let justSetUp: string | null = null;
+/** The school whose classes were added just now, until its stock is in and the summary of what was filled in has been read. */
+let justSetUp: { id: string; step: "stock" | "ready"; isStockFilled: boolean } | null = null;
 
 /** Only the latest drawing may show its result, so quick clicks can't mix two sections. */
 let drawing = 0;
@@ -67,13 +69,21 @@ async function draw() {
     if (!page.classes.length && place === PLACES.today) {
       next.append(
         classesStep(page, async () => {
-          justSetUp = school.id;
+          justSetUp = { id: school.id, step: "stock", isStockFilled: false };
           await draw();
         }),
       );
-    } else if (justSetUp === school.id && place === PLACES.today) {
+    } else if (justSetUp?.id === school.id && place === PLACES.today && justSetUp.step === "stock") {
+      next.append(
+        stockStep(page, async (isStockFilled) => {
+          justSetUp = { id: school.id, step: "ready", isStockFilled };
+          window.scrollTo(0, 0);
+          await draw();
+        }),
+      );
+    } else if (justSetUp?.id === school.id && place === PLACES.today) {
       const leave = () => (justSetUp = null);
-      next.append(readyStep(page, () => (leave(), void draw().then(() => openTour(language))), () => (leave(), void draw())));
+      next.append(readyStep(page, justSetUp.isStockFilled, () => (leave(), void draw().then(() => openTour(language))), () => (leave(), void draw())));
     } else await place.draw(page, next);
     if (turn !== drawing) return;
     const key = (document.activeElement as HTMLElement | null)?.dataset.key;

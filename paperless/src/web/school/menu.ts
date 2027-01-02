@@ -7,11 +7,10 @@ import { DEFAULT_WEEK_ORDER, plannedDish, weekOfMonth, WEEKS_IN_MONTH, type Meal
 import type { MealView } from "../../school/service.ts";
 import { el } from "../lib/ui.ts";
 import { dishSelect } from "./dish.ts";
-import { button, chip, mealsHead, panel, run, selectInput, show, shown, table, type SchoolPage, type Section } from "./page.ts";
+import { button, chip, mealsHead, MENU_LETTERS, panel, run, selectInput, show, table, type SchoolPage, type Section } from "./page.ts";
 
 type Pattern = "two" | "same" | "each" | "pick";
 const ORDERS: Record<Exclude<Pattern, "pick">, number[]> = { two: DEFAULT_WEEK_ORDER, same: Array(WEEKS_IN_MONTH).fill(0), each: Array.from({ length: WEEKS_IN_MONTH }, (_, i) => i) };
-const LETTERS: Record<Language, string[]> = { en: ["A", "B", "C", "D", "E", "F"], mr: ["अ", "ब", "क", "ड", "इ", "फ"] };
 const MONDAY_TO_SATURDAY = [1, 2, 3, 4, 5, 6];
 
 interface Draft {
@@ -50,13 +49,13 @@ function withoutUnused({ weekPlans, weekOrder }: Draft): Pick<MealNorms, "weekPl
 
 export const menu: Section = async (page, host) => {
   const { t, language } = page;
-  const { month } = shown;
+  const { month } = page.shown;
   const { account, missingEntries } = await page.get<MealView>(`/meals?month=${month}`);
   const { norms } = account;
   const key = `${page.school.id} ${month}`;
   const fresh = (): Draft => ({ weekPlans: structuredClone(norms.weekPlans), weekOrder: [...norms.weekOrder], isPicking: false, isOnlyThisMonth: false });
   let draft = drafts.get(key) ?? fresh();
-  const letter = (index: number) => LETTERS[language][index]!;
+  const letter = (index: number) => MENU_LETTERS[language][index]!;
 
   const body = el("div", "workspace");
   const change = (edit: (next: Draft) => void) => {
@@ -110,7 +109,7 @@ export const menu: Section = async (page, host) => {
     for (const [week, dates] of weeks) {
       const row = el("div", "week");
       const pick = el("label", "week-pick", t("menu.week", { week }));
-      const options = LETTERS[language].map((_, index) => ({ value: String(index), label: t(draft.weekPlans[index] ? "menu.menu" : "menu.newMenu", { letter: letter(index) }) }));
+      const options = MENU_LETTERS[language].map((_, index) => ({ value: String(index), label: t(draft.weekPlans[index] ? "menu.menu" : "menu.newMenu", { letter: letter(index) }) }));
       const select = selectInput(options, String(draft.weekOrder[week - 1]), (value) =>
         change((next) => {
           addMenusUpTo(next, Number(value), norms);
@@ -250,6 +249,9 @@ export const menu: Section = async (page, host) => {
     split.append(side, main);
     const title = el("div", "row");
     title.append(el("h2", "section-title", t("menu.dishes")), isReadyMade() ? chip(t("key.readyTag")) : chip(t("key.changedTag"), "done"));
+    const recipes = el("a", "link", t("meals.addDish"));
+    recipes.href = "/school/recipes";
+    title.append(recipes);
     show(body, split, title, menuCards(), ...monthTable(), ...saveBar());
   }
 

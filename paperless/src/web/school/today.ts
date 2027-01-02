@@ -10,8 +10,6 @@ import { el } from "../lib/ui.ts";
 import { dishSelect } from "./dish.ts";
 import { button, chip, classLabel, dateInput, disclosure, errorField, errorText, panel, run, table, valueKey, type SchoolPage, type Section } from "./page.ts";
 
-/** Kept while moving between pages. */
-let date = todayDate();
 /** How far back unfinished days are looked for. */
 const DAYS_BACK = 30;
 
@@ -22,7 +20,7 @@ interface Draft {
 /** Numbers typed but not saved, by school, day and class. */
 const drafts = new Map<string, Map<string, Draft>>();
 function draftsOf(page: SchoolPage): Map<string, Draft> {
-  const key = `${page.school.id} ${date}`;
+  const key = `${page.school.id} ${page.shown.date}`;
   const found = drafts.get(key) ?? new Map<string, Draft>();
   drafts.set(key, found);
   return found;
@@ -30,9 +28,10 @@ function draftsOf(page: SchoolPage): Map<string, Draft> {
 
 export const today: Section = async (page, host) => {
   const { t, language } = page;
+  const { date } = page.shown;
   const goTo = (next: string) => {
     if (next > todayDate()) return;
-    date = next;
+    page.shown.date = next;
     page.redraw();
   };
   const back = addDays(todayDate(), -DAYS_BACK);
@@ -72,6 +71,7 @@ export const today: Section = async (page, host) => {
 
 function holidayNotice(page: SchoolPage): HTMLElement {
   const { t } = page;
+  const { date } = page.shown;
   const notice = panel(t("state.holiday"));
   if (weekdayOf(date) === 0) notice.append(el("p", "hint", t("today.sundayHint")));
   else notice.append(el("p", "hint", t("attendance.holidayHint")), button(t("attendance.makeWorking"), (self) => run(self, () => page.save("DELETE", `/days/${date}`))));
@@ -163,6 +163,7 @@ class EntryRow {
 
 function entryTable(page: SchoolPage, { records }: AttendanceView, showPlates: (plates: ByClassGroup<number> | null) => void): HTMLElement[] {
   const { t } = page;
+  const { date } = page.shown;
   const typed = draftsOf(page);
   const byClass = new Map(records.filter((record) => record.date === date).map((record) => [record.classId, record]));
   const open = page.classes.filter((schoolClass) => byClass.has(schoolClass.id) || !schoolClass.closedOn || schoolClass.closedOn > date);
@@ -250,6 +251,7 @@ function entryTable(page: SchoolPage, { records }: AttendanceView, showPlates: (
 /** Its labels show at once; the figures wait for the menu. */
 function mealPanel(page: SchoolPage, day: DaySummary) {
   const { t } = page;
+  const { date } = page.shown;
   const box = panel(t("today.meal"));
   const body = el("div", "rows");
   body.style.gap = "12px";
@@ -315,6 +317,7 @@ function factRow(label: string, value: string | HTMLElement): HTMLElement {
 /** What only the school can add. Empty once everything is there. */
 function neededList(page: SchoolPage, view: AttendanceView, account: MealView["account"] | null, goTo: (date: string) => void): HTMLElement[] {
   const { t } = page;
+  const { date } = page.shown;
   const items: { label: string; control: HTMLElement }[] = [];
   const link = (href: string) => {
     const element = el("a", "link", t("today.open"));

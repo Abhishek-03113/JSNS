@@ -1,7 +1,7 @@
 /* Everything there is to print, grouped by the period it covers. */
 import { attendancePercent, SCOPES, type DaySummary, type Scope } from "../../school/attendance.ts";
 import { formatCell, type Report, type ReportSection } from "../../documents/report.ts";
-import { academicYearOf, addDays, firstDateOf, formatDate, lastDateOf, monthOf, today } from "../../school/calendar.ts";
+import { academicYearOf, addDays, firstDateOf, formatDate, lastDateOf, today } from "../../school/calendar.ts";
 import type { MessageKey } from "../../school/i18n.ts";
 import type { ReportListing, ReportPeriod } from "../../school/reports/definition.ts";
 import type { AttendanceView } from "../../school/service.ts";
@@ -12,9 +12,6 @@ import { trendChart } from "./trendChart.ts";
 const YEARS_BACK = 5;
 const TREND_DAYS = 30;
 
-/** Kept while looking at several reports for the same period. */
-const periods: Record<ReportPeriod, string> = { date: today(), month: monthOf(today()), year: academicYearOf(today()), now: "" };
-
 interface Group {
   label: MessageKey;
   covers: ReportPeriod[];
@@ -23,19 +20,19 @@ interface Group {
   status(page: SchoolPage): Promise<HTMLElement>;
 }
 const pick = (page: SchoolPage, period: ReportPeriod) => (value: string) => {
-  periods[period] = value;
+  page.shown.periods[period] = value;
   page.redraw();
 };
 const GROUPS: Group[] = [
-  { label: "report.forMonth", covers: ["month"], picker: (page) => dateInput(periods.month, pick(page, "month"), "month"), status: (page) => attendanceStatus(page, firstDateOf(periods.month), lastDateOf(periods.month)) },
-  { label: "report.forDay", covers: ["date"], picker: (page) => dateInput(periods.date, pick(page, "date")), status: (page) => attendanceStatus(page, periods.date, periods.date) },
+  { label: "report.forMonth", covers: ["month"], picker: (page) => dateInput(page.shown.periods.month, pick(page, "month"), "month"), status: (page) => attendanceStatus(page, firstDateOf(page.shown.periods.month), lastDateOf(page.shown.periods.month)) },
+  { label: "report.forDay", covers: ["date"], picker: (page) => dateInput(page.shown.periods.date, pick(page, "date")), status: (page) => attendanceStatus(page, page.shown.periods.date, page.shown.periods.date) },
   {
     label: "report.forYear",
     covers: ["year", "now"],
     picker(page) {
       const thisYear = Number(academicYearOf(today()).slice(0, 4));
       const years = Array.from({ length: YEARS_BACK }, (_, i) => academicYearOf(`${thisYear - i}-04-01`));
-      return selectInput(years.map((year) => ({ value: year, label: year })), periods.year, pick(page, "year"));
+      return selectInput(years.map((year) => ({ value: year, label: year })), page.shown.periods.year, pick(page, "year"));
     },
     status: async ({ t, school }) => (school.profile.udise ? chip(t("state.upToDate"), "done") : chip(t("report.udiseMissing"), "warn")),
   },
@@ -72,8 +69,9 @@ export const reports: Section = async (page, host) => {
     // The meal registers are filed every month, so they come first.
     const offered = listings.filter((listing) => group.covers.includes(listing.period)).toSorted((a, b) => Number(b.category === "meals") - Number(a.category === "meals"));
     for (const { name, title: label, period } of offered) {
-      const path = (format: string) => `/reports/${name}?${new URLSearchParams({ period: periods[period], language: page.language, format })}`;
+      const path = (format: string) => `/reports/${name}?${new URLSearchParams({ period: page.shown.periods[period], language: page.language, format })}`;
       const row = el("div", "item-row report-row");
+      row.dataset.report = name;
       const view = button(
         t("action.view"),
         (self) =>

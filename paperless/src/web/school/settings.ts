@@ -75,12 +75,11 @@ export const settings =
       }
       // The browser also reports the box that starts open; only a change of address matters.
       box.ontoggle = () => {
-        const path = `/school/${name}`;
         if (box.open) {
           for (const other of list.querySelectorAll<HTMLDetailsElement>(".setting[open]")) if (other !== box) other.open = false;
-          history.replaceState(null, "", path);
+          page.showAddress(`/school/${name}`);
           void draw();
-        } else if (location.pathname === path) history.replaceState(null, "", "/school/settings");
+        } else if (list.isConnected && !list.querySelector(".setting[open]")) page.showAddress("/school/settings");
       };
       list.append(box);
     }

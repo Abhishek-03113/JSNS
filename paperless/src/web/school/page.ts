@@ -1,11 +1,23 @@
 /* What every school section works with: the open school, the language and the way to show and save things. */
-import { formatDate, monthOf, today } from "../../school/calendar.ts";
+import { academicYearOf, formatDate, monthOf, today } from "../../school/calendar.ts";
 import { hasMessage, translator, type Language, type MessageKey, type Translate } from "../../school/i18n.ts";
+import type { ReportPeriod } from "../../school/reports/definition.ts";
 import type { ClassRecord, School, StaffRecord } from "../../school/store.ts";
 import { storedLanguage } from "../lib/language.ts";
 import { api, ApiError, el, toast } from "../lib/ui.ts";
 
+/** The day, month and report periods on screen. Kept while moving between sections. */
+export interface Shown {
+  date: string;
+  /** Shared by the menu, the grain stock and the amounts. */
+  month: string;
+  periods: Record<ReportPeriod, string>;
+}
+export const showing = (date: string, reportMonth = monthOf(date)): Shown => ({ date, month: monthOf(date), periods: { date, month: reportMonth, year: academicYearOf(date), now: "" } });
+const shownNow = showing(today());
+
 export interface SchoolPage {
+  shown: Shown;
   language: Language;
   t: Translate;
   school: School;
@@ -20,6 +32,8 @@ export interface SchoolPage {
   save(method: "POST" | "PUT" | "DELETE", path: string, body?: unknown, done?: MessageKey): Promise<void>;
   /** Draws the section again, after a filter such as the date has changed. */
   redraw(): void;
+  /** Puts the open part of a section in the address bar. */
+  showAddress(path: string): void;
   /** Address of an API resource of this school, for links. */
   url(path: string): string;
 }
@@ -45,34 +59,41 @@ export async function run(button: HTMLButtonElement | HTMLSelectElement, action:
   }
 }
 
-export function openPage(input: { id: string; language: Language; refresh: () => Promise<void> }) {
-  const base = `/api/schools/${input.id}`;
+export type SchoolData = Pick<SchoolPage, "school" | "classes" | "staff" | "users">;
+/** A page over the given data. `draw` shows the section again and `say` tells the user something was done. */
+export function makePage(data: SchoolData, input: Pick<SchoolPage, "language" | "shown" | "get" | "send" | "showAddress" | "url"> & { draw: () => Promise<void>; say: (text: string) => void }): SchoolPage {
+  const { draw, say, ...rest } = input;
   const t = translator(input.language);
-  const send: SchoolPage["send"] = (method, path, body) => api(method, base + path, body);
   const refresh = async (done: MessageKey) => {
-    await input.refresh();
-    toast(t(done));
+    await draw();
+    say(t(done));
   };
-  return api<Pick<SchoolPage, "school" | "classes" | "staff" | "users">>("GET", base).then(
-    (data): SchoolPage => ({
-      ...data,
-      language: input.language,
-      t,
-      get: (path) => api("GET", base + path),
-      send,
-      refresh,
-      async save(method, path, body, done = "state.saved") {
-        await send(method, path, body);
-        await refresh(done);
-      },
-      redraw: () => void input.refresh(),
-      url: (path) => base + path,
-    }),
-  );
+  return {
+    ...data,
+    ...rest,
+    t,
+    refresh,
+    async save(method, path, body, done = "state.saved") {
+      await input.send(method, path, body);
+      await refresh(done);
+    },
+    redraw: () => void draw(),
+  };
 }
 
-/** The month on screen, shared by the menu, the grain stock and the amounts. */
-export const shown = { month: monthOf(today()) };
+export async function openPage(input: { id: string; language: Language; refresh: () => Promise<void> }): Promise<SchoolPage> {
+  const base = `/api/schools/${input.id}`;
+  return makePage(await api<SchoolData>("GET", base), {
+    language: input.language,
+    shown: shownNow,
+    get: (path) => api("GET", base + path),
+    send: (method, path, body) => api(method, base + path, body),
+    showAddress: (path) => history.replaceState(null, "", path),
+    url: (path) => base + path,
+    draw: input.refresh,
+    say: toast,
+  });
+}
 
 /** Replaces what an element shows, keeping the keyboard on the control with the same `data-key`. */
 export function show(host: HTMLElement, ...content: (HTMLElement | string)[]) {
@@ -155,8 +176,11 @@ export function valueKey(t: Translate): HTMLElement {
   return key;
 }
 
-const MEAL_PAGES = { meals: "nav.meals", stock: "nav.stock", amounts: "nav.amounts" } as const satisfies Record<string, MessageKey>;
-/** Heading of the three meal pages: the links between them and the month they show. */
+/** What the weekly menus are called. */
+export const MENU_LETTERS: Record<Language, string[]> = { en: ["A", "B", "C", "D", "E", "F"], mr: ["अ", "ब", "क", "ड", "इ", "फ"] };
+
+const MEAL_PAGES = { meals: "nav.meals", recipes: "nav.recipes", stock: "nav.stock", amounts: "nav.amounts" } as const satisfies Record<string, MessageKey>;
+/** Heading of the meal pages: the links between them and the month they show. */
 export function mealsHead(page: SchoolPage, current: keyof typeof MEAL_PAGES): HTMLElement {
   const { t } = page;
   const tabs = el("nav", "tabs");
@@ -167,8 +191,8 @@ export function mealsHead(page: SchoolPage, current: keyof typeof MEAL_PAGES): H
     if (name === current) link.setAttribute("aria-current", "page");
     tabs.append(link);
   }
-  const month = dateInput(shown.month, (value) => {
-    shown.month = value;
+  const month = dateInput(page.shown.month, (value) => {
+    page.shown.month = value;
     page.redraw();
   }, "month");
   month.setAttribute("aria-label", t("attendance.month"));

@@ -1,13 +1,12 @@
-/* Grams per child, rates and recipes. Ready-made, so they are read-only until someone asks to change them. */
+/* Grams per child and rates. Ready-made, so they are read-only until someone asks to change them. */
 import { CLASS_GROUP_KEYS, type ClassGroupKey } from "../../school/attendance.ts";
 import { formatDate } from "../../school/calendar.ts";
 import { monthLabel, type MessageKey } from "../../school/i18n.ts";
 import { STANDARD_ALLOWANCE } from "../../school/meals/defaultNorms.ts";
-import { FOOD_ITEMS, PULSES, SEASONINGS, type Dish, type FoodItem, type MealNorms, type Quantities } from "../../school/meals/norms.ts";
+import { PULSES, SEASONINGS, type Dish, type FoodItem, type MealNorms } from "../../school/meals/norms.ts";
 import type { MealView } from "../../school/service.ts";
 import { el, toast } from "../lib/ui.ts";
-import { createForm, type Field } from "./form.ts";
-import { button, chip, disclosure, mealsHead, panel, run, shown, table, type Cell, type SchoolPage, type Section } from "./page.ts";
+import { button, chip, mealsHead, panel, run, table, type Cell, type SchoolPage, type Section } from "./page.ts";
 
 interface AllowanceRow {
   label: MessageKey;
@@ -20,14 +19,14 @@ const ALLOWANCES: AllowanceRow[] = [
 ];
 
 /** The one amount every dish uses, or null when dishes differ. */
-function commonAmount(dishes: Dish[], items: readonly FoodItem[], group: ClassGroupKey): number | null {
+export function commonAmount(dishes: Dish[], items: readonly FoodItem[], group: ClassGroupKey): number | null {
   const amounts = new Set(dishes.flatMap((dish) => items.flatMap((item) => dish.gramsPerChild[group][item] ?? [])));
   return amounts.size === 1 ? [...amounts][0]! : null;
 }
 
 export const amounts: Section = async (page, host) => {
   const { t, language } = page;
-  const { account } = await page.get<MealView>(`/meals?month=${shown.month}`);
+  const { account } = await page.get<MealView>(`/meals?month=${page.shown.month}`);
   const { norms } = account;
   const save = (next: MealNorms) => page.save("PUT", "/meals/norms", { month: account.month, norms: next });
   const from = t("amounts.saveFrom", { month: monthLabel(language, account.month) });
@@ -35,7 +34,7 @@ export const amounts: Section = async (page, host) => {
   const body = el("div", "workspace");
   const showValues = (isEditing: boolean) => body.replaceChildren(...amountsAndRates(page, norms, from, save, isEditing, showValues));
   showValues(false);
-  host.append(mealsHead(page, "amounts"), el("p", undefined, `${t("amounts.intro")} ${t("report.inForceFrom", { date: formatDate(norms.effectiveFrom) })}.`), body, disclosure(t("amounts.dishes", { count: norms.dishes.length }), dishList(page, norms, from, save)));
+  host.append(mealsHead(page, "amounts"), el("p", undefined, `${t("amounts.intro")} ${t("report.inForceFrom", { date: formatDate(norms.effectiveFrom) })}.`), body);
 };
 
 function amountsAndRates(page: SchoolPage, norms: MealNorms, saveLabel: string, save: (next: MealNorms) => Promise<void>, isEditing: boolean, showValues: (isEditing: boolean) => void): HTMLElement[] {
@@ -126,66 +125,4 @@ function amountsAndRates(page: SchoolPage, norms: MealNorms, saveLabel: string, 
   side.append(rates);
   split.append(main, side);
   return [split];
-}
-
-function dishList(page: SchoolPage, norms: MealNorms, saveLabel: string, save: (next: MealNorms) => Promise<void>): HTMLElement {
-  const { t } = page;
-  const box = panel();
-  const slot = el("div");
-  const open = (index: number | null) => {
-    slot.replaceChildren(dishForm(page, norms, index, saveLabel, save, () => slot.replaceChildren()));
-    slot.scrollIntoView({ block: "nearest" });
-    slot.querySelector<HTMLElement>("input")?.focus();
-  };
-  const planned = new Set(norms.weekPlans.flat());
-  const list = el("div", "rows");
-  norms.dishes.forEach((dish, index) => {
-    const row = el("div", "item-row");
-    const text = el("div", "grow");
-    const main = FOOD_ITEMS.filter((item) => !(SEASONINGS as readonly FoodItem[]).includes(item) && dish.gramsPerChild["1-5"][item]).map((item) => `${t(`food.${item}`)} ${dish.gramsPerChild["1-5"][item]} / ${dish.gramsPerChild["6-8"][item] ?? 0}`);
-    text.append(el("span", undefined, dish.name), el("p", "hint", main.join(", ")));
-    row.append(text, button(t("action.edit"), () => open(index), "link"));
-    if (!planned.has(dish.name)) row.append(button(t("action.remove"), (self) => run(self, () => save({ ...norms, dishes: norms.dishes.filter((other) => other !== dish) })), "link"));
-    list.append(row);
-  });
-  box.append(el("p", "hint", t("amounts.dishesHint")), list, button(t("meals.addDish"), () => open(null)), slot);
-  return box;
-}
-
-/** A new dish only needs a name and its dal: the amounts are the usual ones. */
-function dishForm(page: SchoolPage, norms: MealNorms, index: number | null, saveLabel: string, save: (next: MealNorms) => Promise<void>, onCancel: () => void): HTMLFormElement {
-  const { t } = page;
-  const dish = index === null ? null : norms.dishes[index]!;
-  const keyOf = (group: ClassGroupKey, item: FoodItem) => `${group} ${item}`;
-  const grams = CLASS_GROUP_KEYS.flatMap((group) => FOOD_ITEMS.map((item) => ({ group, item })));
-  const usual = (group: ClassGroupKey, pulse: FoodItem): Quantities => {
-    const amount = (items: readonly FoodItem[], item: FoodItem) => commonAmount(norms.dishes, items, group) ?? STANDARD_ALLOWANCE[group][item]!;
-    return { rice: amount(["rice"], "rice"), [pulse]: amount(PULSES, pulse), ...Object.fromEntries(SEASONINGS.map((item) => [item, amount([item], item)])) };
-  };
-  const names: Field[] = [
-    { name: "name", label: t("meals.dish"), kind: "text", isRequired: true },
-    ...(dish ? [] : [{ name: "pulse", label: t("amounts.pulse"), kind: "select", options: PULSES.map((item) => ({ value: item, label: t(`food.${item}`) })) } satisfies Field]),
-    { name: "kheer", label: t("meals.kheer"), kind: "text" },
-    { name: "sprouts", label: t("meals.sprouts"), kind: "text" },
-  ];
-  return createForm({
-    fields: [...names, ...(dish ? grams.map(({ group, item }): Field => ({ name: keyOf(group, item), label: `${t(`food.${item}`)}, ${t(`attendance.${group}`)}`, kind: "number", step: "any", isMore: true })) : [])],
-    values: dish ? { name: dish.name, kheer: dish.kheer, sprouts: dish.sprouts, ...Object.fromEntries(grams.map(({ group, item }) => [keyOf(group, item), dish.gramsPerChild[group][item] ?? null])) } : {},
-    t,
-    submitLabel: saveLabel,
-    moreLabel: t("amounts.perChild"),
-    onCancel,
-    onSubmit: (entered) => {
-      const typed = (group: ClassGroupKey): Quantities => Object.fromEntries(FOOD_ITEMS.flatMap((item) => (entered[keyOf(group, item)] === null ? [] : [[item, Number(entered[keyOf(group, item)])]])));
-      const gramsFor = (group: ClassGroupKey) => (dish ? typed(group) : usual(group, entered.pulse as FoodItem));
-      return save(withDish(norms, index, { name: String(entered.name), kheer: String(entered.kheer), sprouts: String(entered.sprouts), gramsPerChild: { "1-5": gramsFor("1-5"), "6-8": gramsFor("6-8") } }));
-    },
-  });
-}
-
-/** Puts a new or edited dish in the norms; a new name follows through to the weekly menus. */
-function withDish(norms: MealNorms, index: number | null, dish: Dish): MealNorms {
-  if (index === null) return { ...norms, dishes: [...norms.dishes, dish] };
-  const oldName = norms.dishes[index]!.name;
-  return { ...norms, dishes: norms.dishes.with(index, dish), weekPlans: norms.weekPlans.map((plan) => plan.map((name) => (name === oldName ? dish.name : name))) };
 }
