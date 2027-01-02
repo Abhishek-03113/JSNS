@@ -24,7 +24,6 @@
 /* Reports */
 .report-view, .report-page { display: flex; flex-direction: column; gap: 12px; }
 .report-page + .report-page { margin-top: 12px; padding-top: 24px; border-top: 1px solid var(--border-subtle); }
-.report-period .input { width: auto; }
 .report-row { flex-wrap: wrap; gap: 4px 12px; padding: 8px 0; }
 .report-row .grow { min-width: 200px; }
 @media (max-width: 560px) { .report-row .grow { flex-basis: 100%; } }

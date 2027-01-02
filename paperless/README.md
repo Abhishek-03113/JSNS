@@ -228,6 +228,7 @@ is stored with `status: "failed"` and returned in `error.details.form`.
 - Save through `saveBar` or `run`. They stop double presses and say what failed.
 - Read school data through `page.get`. It shares repeated requests and drops answers for a page that was left.
 - Give controls that are redrawn a `key`, so the keyboard stays on them.
+- Dates, months and academic years are chosen with `datePicker`. Don't add native date fields: they look different in every browser and ignore the app's language.
 - Every word goes in `src/school/messages/` in both languages. The compiler rejects an unknown key.
 - Open work is listed in [todos-frontend-ux.md](todos-frontend-ux.md).
 

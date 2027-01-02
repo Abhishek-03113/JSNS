@@ -128,6 +128,40 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; margin: 0; }
   .data-table .detail { display: none; }
 }
 
+/* Choosing a date: a button that says what is chosen, and the calendar it opens */
+.date-picker { display: inline-flex; }
+.date-button { display: inline-flex; align-items: center; gap: 8px; width: auto; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.date-button svg { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--text-muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.stepper { border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--surface-panel); }
+.stepper > .icon-btn { width: 40px; height: calc(var(--control-height) - 2px); }
+.stepper > .icon-btn[disabled] { opacity: 0.35; cursor: default; }
+.stepper > .date-button { height: calc(var(--control-height) - 2px); border: 0; border-radius: 0; background: none; padding: 0 8px; }
+.stepper > .date-button:hover { background: var(--surface-hover); }
+.calendar-panel { --cell: 40px; position: fixed; inset: auto; top: var(--top); left: var(--left); width: calc(var(--cell) * 7 + 24px); max-width: none; margin: 0; padding: 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-xl); background: var(--surface-panel); color: var(--text-primary); box-shadow: var(--shadow-float); font: 400 14px/20px var(--font-sans); }
+.calendar-panel:popover-open { animation: rise var(--motion-base) var(--ease); }
+.calendar-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.calendar-head .icon-btn[disabled] { opacity: 0.35; cursor: default; }
+.calendar-title { flex: 1; display: grid; place-items: center; min-height: 36px; border: 0; border-radius: var(--radius-md); background: none; font: 600 15px/20px var(--font-sans); text-align: center; }
+button.calendar-title { cursor: pointer; }
+button.calendar-title:hover { background: var(--surface-hover); }
+.calendar-weekdays, .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); }
+.calendar-weekdays span { padding: 4px 0; text-align: center; font-size: var(--text-xs); line-height: 16px; color: var(--text-muted); }
+.calendar-grid { row-gap: 2px; }
+/* Always six weeks high, so the arrows stay put */
+.calendar-panel[data-view="day"] .calendar-grid { grid-template-rows: repeat(6, var(--cell)); }
+.calendar-panel:not([data-view="day"]) .calendar-grid { grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.calendar-cell { position: relative; height: var(--cell); padding: 0; border: 0; border-radius: var(--radius-md); background: none; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color var(--motion-fast) var(--ease); }
+.calendar-cell:hover { background: var(--surface-hover); }
+.calendar-cell[aria-current="date"] { color: var(--text-accent); font-weight: 600; box-shadow: inset 0 0 0 1px var(--accent); }
+.calendar-cell[aria-pressed="true"] { background: var(--accent); color: var(--surface-panel); font-weight: 600; }
+.calendar-cell[disabled] { background: none; color: var(--text-muted); opacity: 0.45; cursor: default; }
+.calendar-foot { display: flex; justify-content: center; margin-top: 4px; }
+@media (max-width: 560px) {
+  .calendar-panel { --cell: 48px; inset: auto 0 0; width: 100%; padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius: var(--radius-xl) var(--radius-xl) 0 0; }
+  .calendar-panel:popover-open { animation-name: sheet-in; }
+  .calendar-panel::backdrop { background: rgba(20, 21, 18, 0.45); }
+}
+
 /* Save bar: stays in reach at the foot of the screen and says whether anything is unsaved */
 .save-bar { position: sticky; bottom: 0; z-index: var(--layer-sticky); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-inline: -16px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, var(--surface-page) 10px); }
 .save-bar .save-state { display: inline-flex; align-items: center; gap: 6px; }

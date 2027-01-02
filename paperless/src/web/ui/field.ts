@@ -37,13 +37,6 @@ export function numberInput(value: string | number, onInput: (value: string) => 
   return dress(control, options);
 }
 
-export function dateInput(value: string, onChange: (value: string) => void, options: ControlOptions & { type?: "date" | "month"; min?: string; max?: string } = {}): HTMLInputElement {
-  const control = el("input", "input");
-  Object.assign(control, { type: options.type ?? "date", min: options.min ?? "", max: options.max ?? "", value });
-  control.onchange = () => control.value && onChange(control.value);
-  return dress(control, options);
-}
-
 export interface Option {
   value: string;
   label: string;

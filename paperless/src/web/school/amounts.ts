@@ -8,7 +8,8 @@ import type { MealView } from "../../school/service.ts";
 import { DraftStore } from "../lib/drafts.ts";
 import { button } from "../ui/button.ts";
 import { box, el, show } from "../ui/dom.ts";
-import { dateInput, field, numberInput } from "../ui/field.ts";
+import { datePicker } from "../ui/datePicker.ts";
+import { field, numberInput } from "../ui/field.ts";
 import { chip, fact, headRow, hint, panel, split } from "../ui/layout.ts";
 import { saveBar } from "../ui/save.ts";
 import { table, type Cell } from "../ui/table.ts";
@@ -92,7 +93,7 @@ function figuresPage(page: SchoolPage, norms: MealNorms, draft: Draft | null, { 
     ...CLASS_GROUP_KEYS.map((group): Figure => ({ key: `cost ${group}`, label: `${t("meals.costPerPlate")}, ${t(`attendance.${group}`)}`, value: norms.costPerPlate[group], apply: (next, rupees) => (next.costPerPlate[group] = rupees) })),
     { key: "honorarium", label: t("meals.cookHonorarium"), value: norms.cookHonorarium, apply: (next, rupees) => (next.cookHonorarium = rupees) },
   ];
-  const since = dateInput(typed[EFFECTIVE_FROM] ?? norms.effectiveFrom, (value) => type(EFFECTIVE_FROM, value, norms.effectiveFrom), { key: EFFECTIVE_FROM, isReady: true });
+  const since = datePicker(typed[EFFECTIVE_FROM] ?? norms.effectiveFrom, (value) => type(EFFECTIVE_FROM, value, norms.effectiveFrom), { key: EFFECTIVE_FROM, describe: t("meals.effectiveFrom") });
   const bar = saveBar({
     label: t("amounts.saveFrom", { month: monthLabel(language, page.shown.month) }),
     after: [button(t("action.cancel"), () => setDraft(null))],
@@ -113,7 +114,7 @@ function figuresPage(page: SchoolPage, norms: MealNorms, draft: Draft | null, { 
   });
   bar.update({ isDirty: Object.keys(typed).length > 0 });
 
-  const intro = hint(`${t("amounts.intro")} ${t("report.inForceFrom", { date: formatDate(norms.effectiveFrom) })}.`);
+  const intro = hint(t("report.inForceFrom", { date: formatDate(norms.effectiveFrom) }));
   return [
     headRow(intro, !isEditing && button(t("action.edit"), () => setDraft({}), { variant: "primary", key: "edit" })),
     split([sheet], [panel(t("amounts.rates"), ...rates.map((figure) => fact(figure.label, cell(figure))), isEditing && field(t("meals.effectiveFrom"), since))]),

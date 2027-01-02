@@ -1,6 +1,6 @@
 /* Heading of the meal pages: the links between them and the month they show. */
 import { box, el, row } from "../ui/dom.ts";
-import { dateInput } from "../ui/field.ts";
+import { datePicker } from "../ui/datePicker.ts";
 import { tabs } from "../ui/layout.ts";
 import type { Language, MessageKey } from "../../school/i18n.ts";
 import type { MealNorms } from "../../school/meals/norms.ts";
@@ -17,7 +17,7 @@ export function mealsHead({ t, shown, look }: SchoolPage, current: keyof typeof 
     row(
       el("h1", "page-title", t("shell.meals")),
       tabs(t("shell.meals"), pages, current),
-      dateInput(shown.month, (month) => look({ month }), { type: "month", describe: t("attendance.month"), isReady: true, key: "month" }),
+      datePicker(shown.month, (month) => look({ month }), { unit: "month", describe: t("attendance.month"), key: "month", hasSteps: true }),
     ),
   );
 }

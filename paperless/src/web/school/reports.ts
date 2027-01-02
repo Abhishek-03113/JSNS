@@ -8,7 +8,8 @@ import type { AttendanceView } from "../../school/service.ts";
 import { button, linkTo } from "../ui/button.ts";
 import { openDialog } from "../ui/dialog.ts";
 import { box, el, nest, type Content } from "../ui/dom.ts";
-import { dateInput, labelled, selectInput } from "../ui/field.ts";
+import { datePicker } from "../ui/datePicker.ts";
+import { labelled, selectInput } from "../ui/field.ts";
 import { chip, disclosure, headRow, hint, pageHead, panel, sectionTitle } from "../ui/layout.ts";
 import { loadInto, skeletonLines } from "../ui/loading.ts";
 import { table } from "../ui/table.ts";
@@ -31,13 +32,13 @@ const GROUPS: Group[] = [
   {
     label: "report.forMonth",
     covers: ["month"],
-    picker: (page, describe) => dateInput(page.shown.periods.month, pick(page, "month"), { type: "month", describe, isReady: true, key: "report month" }),
+    picker: (page, describe) => datePicker(page.shown.periods.month, pick(page, "month"), { unit: "month", describe, key: "report month", hasSteps: true }),
     status: (page) => attendanceStatus(page, firstDateOf(page.shown.periods.month), lastDateOf(page.shown.periods.month)),
   },
   {
     label: "report.forDay",
     covers: ["date"],
-    picker: (page, describe) => dateInput(page.shown.periods.date, pick(page, "date"), { describe, isReady: true, key: "report day" }),
+    picker: (page, describe) => datePicker(page.shown.periods.date, pick(page, "date"), { describe, key: "report day", hasSteps: true }),
     status: (page) => attendanceStatus(page, page.shown.periods.date, page.shown.periods.date),
   },
   {
@@ -45,8 +46,8 @@ const GROUPS: Group[] = [
     covers: ["year", "now"],
     picker(page, describe) {
       const thisYear = Number(academicYearOf(today()).slice(0, 4));
-      const years = Array.from({ length: YEARS_BACK }, (_, i) => academicYearOf(`${thisYear - i}-04-01`));
-      return selectInput(years.map((year) => ({ value: year, label: year })), page.shown.periods.year, pick(page, "year"), { describe, isReady: true, key: "report year" });
+      const years = Array.from({ length: YEARS_BACK }, (_, i) => academicYearOf(`${thisYear - YEARS_BACK + 1 + i}-04-01`));
+      return datePicker(page.shown.periods.year, pick(page, "year"), { unit: "year", years, describe, key: "report year", hasSteps: true });
     },
     status: async ({ t, school }) => (school.profile.udise ? chip(t("state.upToDate"), "done") : chip(t("report.udiseMissing"), "warn")),
   },
@@ -120,8 +121,8 @@ function trend(page: SchoolPage): HTMLElement {
   };
   const filters = box(
     "filters",
-    labelled(t("attendance.from"), dateInput(range.from, setRange("from"), { isReady: true })),
-    labelled(t("attendance.to"), dateInput(range.to, setRange("to"), { isReady: true })),
+    labelled(t("attendance.from"), datePicker(range.from, setRange("from"), { max: today(), describe: t("attendance.from") })),
+    labelled(t("attendance.to"), datePicker(range.to, setRange("to"), { max: today(), describe: t("attendance.to") })),
     labelled(t("attendance.group"), selectInput(SCOPES.map((value) => ({ value, label: t(`attendance.${value}`) })), scope, setScope, { isReady: true })),
   );
   const part = disclosure(t("attendance.trend"), filters, chart);

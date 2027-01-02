@@ -27,6 +27,7 @@ Ticked items are in the app. Each one says where it lives, so it can be checked 
 - [x] Shared motion tokens, 120 to 280 ms, zero when reduced motion is asked for (`src/web/styles/tokens.css`)
 - [x] Page, date and accordion transitions (`src/web/styles/motion.css`)
 - [x] Save confirmations and highlights on recalculated figures
+- [x] One calendar for every date, month and year (`src/web/ui/datePicker.ts`)
 - [x] Loading skeletons (`src/web/ui/loading.ts`)
 - [x] Accessible dialogs, shown as bottom sheets on phones (`src/web/ui/dialog.ts`)
 

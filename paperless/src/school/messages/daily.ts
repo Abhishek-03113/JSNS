@@ -30,8 +30,6 @@ export const daily = {
   "today.how": ["How is this worked out?", "How is this worked out?"],
   "today.howText": ["Each child present is one plate. {item} for {group}: {plates} plates × {grams} g.", "हजर असलेला प्रत्येक विद्यार्थी म्हणजे एक ताट. {item}, {group}: {plates} ताटे × {grams} ग्रॅम."],
   "today.open": ["Open", "Open"],
-  "today.previous": ["Previous day", "आधीचा दिवस"],
-  "today.next": ["Next day", "पुढचा दिवस"],
   "today.sundayHint": ["Sundays are off. If a meal was cooked, choose the dish to open the day.", "रविवारी सुट्टी असते. आहार शिजवला असेल तर पदार्थ निवडा, म्हणजे दिवस उघडेल."],
   "class.class": ["Class", "इयत्ता"],
   "class.section": ["Section", "तुकडी"],

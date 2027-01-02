@@ -10,7 +10,8 @@ import { DraftStore } from "../lib/drafts.ts";
 import { button } from "../ui/button.ts";
 import { confirmDialog } from "../ui/dialog.ts";
 import { box, el, nest, row, setFigure, show } from "../ui/dom.ts";
-import { dateInput, labelled, numberInput } from "../ui/field.ts";
+import { datePicker } from "../ui/datePicker.ts";
+import { labelled, numberInput } from "../ui/field.ts";
 import { headRow, hint, itemRow, panel, tabs } from "../ui/layout.ts";
 import { run, saveBar } from "../ui/save.ts";
 import { moveByKeys, table, type Cell, type Column } from "../ui/table.ts";
@@ -192,14 +193,14 @@ class StockSheet {
 
     const dates = DATED.map((kind) => {
       const entry = columns.get(kind)!;
-      const control = dateInput(
+      const control = datePicker(
         entry.date,
         (date) => {
           entry.date = date;
           this.keep(kind, entry);
           update();
         },
-        { min: this.firstDate, max: this.lastDate, isReady: true, key: `date ${kind}` },
+        { min: this.firstDate, max: this.lastDate, describe: t("stock.dateOf", { kind: t(STOCK_LABELS[kind]) }), key: `date ${kind}` },
       );
       return { entry, element: labelled(t("stock.dateOf", { kind: t(STOCK_LABELS[kind]) }), control) };
     });

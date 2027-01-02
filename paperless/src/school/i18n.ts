@@ -40,6 +40,8 @@ const SHORT_WEEKDAYS: Record<Language, string[]> = {
 export const shortWeekdayLabel = (language: Language, weekday: number) => SHORT_WEEKDAYS[language][weekday]!;
 /** "4 January" */
 export const dayLabel = (language: Language, date: string) => `${Number(date.slice(8))} ${MONTHS[language][Number(date.slice(5, 7)) - 1]}`;
+/** "January" */
+export const monthName = (language: Language, month: string) => MONTHS[language][Number(month.slice(5, 7)) - 1]!;
 export const monthLabel = (language: Language, month: string) => `${MONTHS[language][Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`;
 /** 0 is Sunday. */
 export const weekdayLabel = (language: Language, weekday: number) => WEEKDAYS[language][weekday]!;

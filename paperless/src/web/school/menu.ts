@@ -1,6 +1,6 @@
 /* Menus. The school makes its weekly menus once (A to F) and then selects which one each week of the month follows. */
 import { CLASS_GROUP_KEYS } from "../../school/attendance.ts";
-import { datesOfMonth, weekdayOf } from "../../school/calendar.ts";
+import { datesOfMonth, today, weekdayOf } from "../../school/calendar.ts";
 import { dayLabel, monthLabel, shortWeekdayLabel, weekdayLabel } from "../../school/i18n.ts";
 import { DEFAULT_NORMS } from "../../school/meals/defaultNorms.ts";
 import { plannedDish, weekOfMonth, WEEKS_IN_MONTH, type MealNorms } from "../../school/meals/norms.ts";
@@ -81,7 +81,7 @@ export const menu: Section = async (page, host) => {
   const missing = CLASS_GROUP_KEYS.reduce((sum, group) => sum + view.missingEntries[group], 0);
   const { t, language } = page;
   const editor = new MenuEditor(page, view.account.norms, (editor) => [
-    headRow(sectionTitle(monthLabel(language, page.shown.month)), hint(t("menu.dayHint"))),
+    sectionTitle(monthLabel(language, page.shown.month)),
     calendar(editor, view.account),
     ...monthSoFar(page, view.account),
     box("split", box("side", patternChoice(editor)), box("main", headRow(sectionTitle(t("menu.select")), linkTo(t("menu.manage"), "/school/menus")), selectedMenus(editor))),
@@ -103,7 +103,7 @@ export const menus: Section = async (page, host) => {
       },
       { variant: "primary", key: "add menu", isDisabled: editor.plan.isFull },
     );
-    return [headRow(box("", sectionTitle(t("menu.library")), hint(t("menu.libraryHint"))), row(add, linkTo(t("menu.goSelect"), "/school/meals", { variant: "secondary" }))), menuLibrary(editor)];
+    return [headRow(sectionTitle(t("menu.library")), row(add, linkTo(t("menu.goSelect"), "/school/meals", { variant: "secondary" }))), menuLibrary(editor)];
   });
   host.append(mealsHead(page, "meals"), editor.body);
 };
@@ -113,7 +113,7 @@ function patternChoice(editor: MenuEditor): HTMLElement {
   const { plan } = editor;
   const choices = nest(el("fieldset", "choices"), el("legend", undefined, t("menu.repeat")));
   const use = (pattern: Pattern) => editor.change((next) => next.repeat(pattern));
-  for (const pattern of PATTERNS) choices.append(choice({ group: "pattern", value: pattern, label: t(`menu.${pattern}`), hint: t(`menu.${pattern}Hint`), isChecked: pattern === plan.pattern, onPick: () => use(pattern) }));
+  for (const pattern of PATTERNS) choices.append(choice({ group: "pattern", value: pattern, label: t(`menu.${pattern}`), isChecked: pattern === plan.pattern, onPick: () => use(pattern) }));
   return panel(undefined, choices, plan.canGoBack && button(t("menu.backToReady"), () => editor.change((next) => next.backToReady()), { variant: "link" }));
 }
 
@@ -173,9 +173,10 @@ function calendar(editor: MenuEditor, account: MealView["account"]): HTMLElement
     const plates = CLASS_GROUP_KEYS.reduce((sum, group) => sum + (account.groups[group].days[index]!.present ?? 0), 0);
     const cell = button("", () => openDayDialog(page, preview, { date, planned, dish, isChanged: day.isChanged }), { variant: "plain", key: date });
     cell.className = ["day", day.isChanged && "is-changed", dish === null && !day.isChanged && "is-off"].filter(Boolean).join(" ");
+    if (date === today()) cell.setAttribute("aria-current", "date");
     cell.setAttribute("aria-haspopup", "dialog");
     cell.setAttribute("aria-label", `${dayLabel(language, date)}, ${dish ?? t("state.holiday")}`);
-    const number = nest(el("b", undefined, String(index + 1)), el("span", "weekday", ` ${shortWeekdayLabel(language, weekdayOf(date))}`), day.isChanged && " ", day.isChanged && el("em", undefined, t("menu.changed")));
+    const number = nest(el("span"), el("span", "date", String(index + 1)), el("span", "weekday", ` ${shortWeekdayLabel(language, weekdayOf(date))}`), day.isChanged && " ", day.isChanged && el("em", undefined, t("menu.changed")));
     return nest(cell, number, el("span", undefined, dish ?? t("state.holiday")), plates > 0 && el("small", "num", t("menu.plates", { count: plates })));
   };
 

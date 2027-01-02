@@ -81,7 +81,7 @@ function dishList(page: SchoolPage, norms: MealNorms, open: (draft: Draft) => vo
       row(button(t("action.edit"), () => open(editDish(dish)), { key: `edit ${index}`, describe: `${t("action.edit")}, ${dish.name}` }), !days.length && remove(dish)),
     );
   });
-  return [headRow(hint(t("dishes.hint")), button(t("dishes.add"), () => open(newDish()), { variant: "primary", key: "add" })), box("dishes", ...cards)];
+  return [row(button(t("dishes.add"), () => open(newDish()), { variant: "primary", key: "add" })), box("dishes", ...cards)];
 }
 
 function dishForm(page: SchoolPage, norms: MealNorms, draft: Draft, close: () => void): HTMLElement[] {
@@ -135,7 +135,7 @@ function dishForm(page: SchoolPage, norms: MealNorms, draft: Draft, close: () =>
     },
   });
   bar.update({ isDirty: JSON.stringify(draft) !== clean });
-  return [panel(t(before ? "dishes.edit" : "dishes.new"), names, items, hint(t("dishes.rationHint"))), bar.element];
+  return [panel(t(before ? "dishes.edit" : "dishes.new"), names, items), bar.element];
 }
 
 /** Puts a new or edited dish in the norms; a new name follows through to the weekly menus. */

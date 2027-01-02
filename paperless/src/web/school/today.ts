@@ -5,7 +5,7 @@ import { dayLabel, weekdayLabel } from "../../school/i18n.ts";
 import type { AttendanceView, MealView } from "../../school/service.ts";
 import { button } from "../ui/button.ts";
 import { box, el, row } from "../ui/dom.ts";
-import { dateInput } from "../ui/field.ts";
+import { datePicker } from "../ui/datePicker.ts";
 import { hint, panel, split } from "../ui/layout.ts";
 import { run } from "../ui/save.ts";
 import { attendanceSheet } from "./attendance.ts";
@@ -41,14 +41,11 @@ export const today: Section = async (page, host) => {
 };
 
 function dayHead({ t, language, shown: { date }, look }: SchoolPage): HTMLElement {
-  const goTo = (next: string) => next <= todayDate() && look({ date: next });
   return box(
     "page-head",
     row(
       el("h1", "page-title", `${weekdayLabel(language, weekdayOf(date))}, ${dayLabel(language, date)}`),
-      button("‹", () => goTo(addDays(date, -1)), { describe: t("today.previous"), key: "day back" }),
-      button("›", () => goTo(addDays(date, 1)), { describe: t("today.next"), key: "day next", isDisabled: date >= todayDate() }),
-      dateInput(date, goTo, { max: todayDate(), describe: t("attendance.date"), isReady: true, key: "day" }),
+      datePicker(date, (next) => look({ date: next }), { max: todayDate(), describe: t("attendance.date"), key: "day", hasSteps: true }),
     ),
   );
 }
