@@ -17,6 +17,8 @@ const web = join(root, "src", "web");
 const OUT = join(root, "src", "generated", "assets.ts");
 const FONTS_OUT = join(root, "src", "generated", "fonts.ts");
 
+/** Joined in this order into one stylesheet: later files build on the tokens and may override earlier ones. */
+const STYLES = ["tokens", "base", "shell", "components", "quizzes", "landing", "school", "meals", "motion"];
 /** Pages served as-is and the browser scripts bundled for them (one bundle per page). */
 const PAGES = ["login.html", "builder.html", "forms.html", "connectors.html", "school.html"];
 const SCRIPTS = ["login.ts", "builder.ts", "forms.ts", "connectors.ts", "school.ts"];
@@ -32,14 +34,14 @@ export async function renderAssets(): Promise<string> {
   const hash = (body: string) => new Bun.CryptoHasher("sha256").update(body).digest("hex").slice(0, 12);
   const asset = (body: string, type: string) => ({ body, type, hash: hash(body) });
   const assets: Record<string, { body: string; type: string; hash: string }> = {
-    "styles.css": asset(await read(join(web, "styles.css")), "text/css; charset=utf-8"),
+    "styles.css": asset((await Promise.all(STYLES.map((name) => read(join(web, "styles", `${name}.css`))))).join("\n"), "text/css; charset=utf-8"),
     "favicon.svg": asset(await read(join(web, "favicon.svg")), "image/svg+xml"),
   };
   for (const script of SCRIPTS) assets[script.replace(/\.ts$/, ".js")] = asset(await bundle(script), "text/javascript; charset=utf-8");
-  // Signed-in pages share header.html. Pages take the app's name from src/brand.ts and point at /assets/<name>?v=<hash>, so assets can be cached forever and still update.
-  const header = await read(join(web, "header.html"));
+  // Every page shares head.html, and signed-in pages header.html. Pages take the app's name from src/brand.ts and point at /assets/<name>?v=<hash>, so assets can be cached forever and still update.
+  const [head, header] = await Promise.all(["head.html", "header.html"].map((name) => read(join(web, name))));
   const versioned = (html: string) =>
-    html.replace("{{HEADER}}", header.trim()).replaceAll("{{APP_NAME}}", APP_NAME).replace(/\/assets\/([a-z0-9.-]+)(?=["'])/g, (m, name: string) => (assets[name] ? `/assets/${name}?v=${assets[name]!.hash}` : m));
+    html.replace("{{HEAD}}", head!.trim()).replace("{{HEADER}}", header!.trim()).replaceAll("{{APP_NAME}}", APP_NAME).replace(/\/assets\/([a-z0-9.-]+)(?=["'])/g, (m, name: string) => (assets[name] ? `/assets/${name}?v=${assets[name]!.hash}` : m));
   for (const page of PAGES) assets[page] = asset(versioned(await read(join(web, page))), "text/html; charset=utf-8");
   const migrationsDir = join(root, "migrations");
   const migrations = [];

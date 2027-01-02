@@ -1,41 +1,30 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+{{HEAD}}
 <title>Forms · {{APP_NAME}}</title>
-<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@500&family=Inter:wght@400;500;600&family=Noto+Sans+Devanagari:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="/assets/styles.css">
 </head>
-<body data-nav-current="quizzes">
+<body data-nav-current="quizzes" data-title="quiz.made">
 
 {{HEADER}}
 
 <main class="page">
-  <nav class="tabs" aria-label="Quizzes">
-    <a class="tab" href="/">New quiz</a>
-    <a class="tab" href="/forms" aria-current="page">Forms made</a>
+  <nav class="tabs" aria-label="Quizzes" data-label-message="quiz.tabs">
+    <a class="tab" href="/" data-message="quiz.new">New quiz</a>
+    <a class="tab" href="/forms" aria-current="page" data-message="quiz.made">Forms made</a>
   </nav>
   <div class="page-head">
-    <h1 class="page-title">Forms</h1>
-    <button class="btn btn-secondary" id="refresh" type="button">Refresh responses</button>
+    <h1 class="page-title" data-message="forms.title">Forms</h1>
+    <button class="btn btn-secondary" id="refresh" type="button" data-message="forms.refresh">Refresh responses</button>
   </div>
   <div class="stats" id="stats">
-    <div class="stat"><span class="stat-label">Forms</span><b class="num" id="st-forms">–</b></div>
-    <div class="stat"><span class="stat-label">Questions</span><b class="num" id="st-questions">–</b></div>
-    <div class="stat"><span class="stat-label">Responses</span><b class="num" id="st-responses">–</b></div>
+    <div class="stat"><span class="stat-label" data-message="forms.title">Forms</span><b class="num" id="st-forms">–</b></div>
+    <div class="stat"><span class="stat-label" data-message="quiz.questions">Questions</span><b class="num" id="st-questions">–</b></div>
+    <div class="stat"><span class="stat-label" data-message="forms.responses">Responses</span><b class="num" id="st-responses">–</b></div>
   </div>
-  <div class="tabs" role="tablist" aria-label="Show">
-    <button class="tab" role="tab" id="tab-all" aria-selected="true" type="button">All</button>
-    <button class="tab" role="tab" id="tab-created" aria-selected="false" type="button">Made</button>
-    <button class="tab" role="tab" id="tab-failed" aria-selected="false" type="button">Failed</button>
-  </div>
+  <div id="filters"></div>
   <div class="form-list" id="list" aria-live="polite"></div>
 </main>
-<div class="toast" id="toast" role="status" hidden></div>
 <script type="module" src="/assets/forms.js"></script>
 </body>
 </html>

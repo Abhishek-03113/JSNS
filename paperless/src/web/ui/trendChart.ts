@@ -1,5 +1,5 @@
 /* Percentage by day as a line. Days without a figure leave a gap. Hover, touch or arrow keys read a day's value. */
-import { el } from "../lib/ui.ts";
+import { el } from "./dom.ts";
 
 export interface TrendPoint {
   label: string;

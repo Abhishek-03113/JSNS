@@ -1,120 +1,121 @@
-/* Connectors: the Claude connector and API tokens. */
-import { $, api, copy, el, iconButton, initShell, toast, when } from "./lib/ui.ts";
+/* Connected apps: the Claude connector and API tokens. */
+import { APP_NAME } from "../brand.ts";
+import { api } from "./lib/api.ts";
+import { errorText } from "./lib/errors.ts";
+import { shortDate, words } from "./lib/language.ts";
+import { startLanguage, startShell } from "./lib/shell.ts";
+import { button, iconButton } from "./ui/button.ts";
+import { confirmDialog } from "./ui/dialog.ts";
+import { $, box, el, show } from "./ui/dom.ts";
+import { copy } from "./ui/links.ts";
+import { failure, skeletonWord } from "./ui/loading.ts";
+import { run } from "./ui/save.ts";
+import { toast } from "./ui/toast.ts";
 
-interface TokenItem {
+interface Token {
   id: string;
   name: string;
   prefix: string;
-  createdAt: string;
   lastUsedAt: string | null;
 }
-
 interface Connection {
   id: string;
   name: string;
   connectedAt: string;
   lastUsedAt: string | null;
 }
+const CONNECTOR_URL = `${location.origin}/mcp`;
 
-const mcpUrl = location.origin + "/mcp";
-$("mcp-url").textContent = mcpUrl;
-$("mcp-copy").replaceWith(iconButton("copy", "Copy URL", () => copy(mcpUrl, "URL copied")));
+let connections: Connection[] | null = null;
+let tokens: Token[] | null = null;
+/** The token just made, shown this once. */
+let secret: string | null = null;
 
-/** A row with a name, quiet meta and one action. Confirms inline: the first click arms, the second acts. */
-function row(name: string, meta: string, action: string, run: () => Promise<void>, prefix?: string): HTMLElement {
-  const r = el("div", "item-row");
-  if (prefix) r.append(el("code", "mono", prefix));
-  r.append(el("span", "grow", name), el("span", "muted num", meta));
-  const b = el("button", "text-btn danger", action);
-  b.type = "button";
-  let armed = false;
-  b.onclick = async () => {
-    if (!armed) {
-      armed = true;
-      b.textContent = "Confirm";
-      setTimeout(() => {
-        armed = false;
-        b.textContent = action;
-      }, 3000);
-      return;
-    }
-    b.disabled = true;
-    try {
-      await run();
-    } catch (e) {
-      toast((e as Error).message);
-      b.disabled = false;
-    }
-  };
-  r.append(b);
-  return r;
+/** One thing with access, and the button that takes it away. */
+function accessRow(input: { name: string; prefix?: string; detail: string; action: string; confirm: string; path: string; removed: string }): HTMLElement {
+  const remove = button(input.action, async (self) => {
+    if (!(await confirmDialog({ title: input.name, text: input.confirm, confirm: input.action }))) return;
+    await run(self, async () => {
+      await api("DELETE", input.path);
+      toast(input.removed, "done");
+      await load();
+    });
+  }, { variant: "quiet", describe: `${input.action}, ${input.name}` });
+  return box("item-row", input.prefix ? el("code", "mono", input.prefix) : null, el("span", "grow", input.name), el("span", "muted num", input.detail), remove);
 }
 
-async function loadConnections() {
-  const r = await api<{ connections: Connection[] }>("GET", "/api/connections");
-  const box = $("connections");
-  box.textContent = "";
-  for (const c of r.connections)
-    box.append(
-      row(c.name, c.lastUsedAt ? "Used " + when(c.lastUsedAt) : "Connected " + when(c.connectedAt), "Disconnect", async () => {
-        await api("DELETE", "/api/connections/" + c.id);
-        toast(c.name + " disconnected");
-        loadConnections();
-      }),
-    );
-  if (!r.connections.length) box.append(el("div", "muted", "Not connected yet"));
-}
-
-async function loadTokens() {
-  const r = await api<{ tokens: TokenItem[] }>("GET", "/api/tokens");
-  const box = $("tokens");
-  box.textContent = "";
-  for (const t of r.tokens)
-    box.append(
-      row(
-        t.name,
-        t.lastUsedAt ? "Used " + when(t.lastUsedAt) : "Never used",
-        "Revoke",
-        async () => {
-          await api("DELETE", "/api/tokens/" + t.id);
-          toast("Token revoked");
-          loadTokens();
-        },
-        t.prefix + "…",
-      ),
-    );
-}
-
-function renderCurl(token?: string) {
-  const body = {
-    payload: {
-      title: "Std 6 Tense Quiz",
-      points: 1,
-      items: [{ q: "Which sentence is in the simple present tense?", options: ["A) She is playing", "B) They walk to school"], answer: 1 }],
-    },
-  };
-  $("curl").textContent = [
+function exampleRequest(): string {
+  const items = [{ q: "Which sentence is in the simple present tense?", options: ["A) She is playing", "B) They walk to school"], answer: 1 }];
+  return [
     `curl -X POST ${location.origin}/api/forms \\`,
-    `  -H "Authorization: Bearer ${token || "fbk_your_token"}" \\`,
+    `  -H "Authorization: Bearer ${secret ?? "fbk_your_token"}" \\`,
     `  -H "Content-Type: application/json" \\`,
-    `  -d '${JSON.stringify(body)}'`,
+    `  -d '${JSON.stringify({ payload: { title: "Std 6 Tense Quiz", points: 1, items } })}'`,
   ].join("\n");
 }
 
-$("token-create").onclick = async () => {
-  const input = $<HTMLInputElement>("token-name");
-  try {
-    const r = await api<{ token: string }>("POST", "/api/tokens", { name: input.value.trim() || "API token" });
-    $("secret-value").textContent = r.token;
-    $("secret-copy").replaceChildren(iconButton("copy", "Copy token", () => copy(r.token, "Token copied")));
-    $("secret").hidden = false;
-    input.value = "";
-    renderCurl(r.token);
-    loadTokens();
-  } catch (e) {
-    toast((e as Error).message);
+function draw() {
+  const t = words();
+  const copyButton = (text: string) => iconButton("copy", t("action.copy"), () => void copy(text));
+  show($("mcp"), el("span", "link-label", "URL"), el("code", "link-url", CONNECTOR_URL), copyButton(CONNECTOR_URL));
+  $("how-to").textContent = t("apps.howTo", { app: APP_NAME });
+  $<HTMLInputElement>("token-name").placeholder = t("apps.tokenName");
+  $("curl").textContent = exampleRequest();
+  $("secret").hidden = !secret;
+  if (secret) show($("secret-row"), el("code", "link-url", secret), copyButton(secret));
+
+  if (connections) {
+    const rows = connections.map(({ id, name, lastUsedAt, connectedAt }) =>
+      accessRow({
+        name,
+        detail: lastUsedAt ? t("apps.used", { date: shortDate(lastUsedAt) }) : t("apps.connected", { date: shortDate(connectedAt) }),
+        action: t("apps.disconnect"),
+        confirm: t("apps.disconnectConfirm"),
+        path: `/api/connections/${id}`,
+        removed: t("apps.disconnected", { name }),
+      }),
+    );
+    show($("connections"), ...(rows.length ? rows : [el("p", "muted", t("apps.none"))]));
   }
+  if (tokens) {
+    const rows = tokens.map(({ id, name, prefix, lastUsedAt }) =>
+      accessRow({
+        name,
+        prefix: `${prefix}…`,
+        detail: lastUsedAt ? t("apps.used", { date: shortDate(lastUsedAt) }) : t("apps.neverUsed"),
+        action: t("apps.revoke"),
+        confirm: t("apps.revokeConfirm"),
+        path: `/api/tokens/${id}`,
+        removed: t("apps.revoked"),
+      }),
+    );
+    show($("tokens"), ...rows);
+  }
+}
+
+async function load() {
+  try {
+    const [apps, keys] = await Promise.all([api<{ connections: Connection[] }>("GET", "/api/connections"), api<{ tokens: Token[] }>("GET", "/api/tokens")]);
+    connections = apps.connections;
+    tokens = keys.tokens;
+    draw();
+  } catch (error) {
+    show($("connections"), failure(error, () => void load()));
+  }
+}
+
+$("token-form").onsubmit = (event) => {
+  event.preventDefault();
+  const name = $<HTMLInputElement>("token-name");
+  void run($<HTMLButtonElement>("token-create"), async () => {
+    const created = await api<{ token: string }>("POST", "/api/tokens", { name: name.value.trim() || "API token" });
+    secret = created.token;
+    name.value = "";
+    await load();
+  });
 };
 
-renderCurl();
-Promise.all([initShell(), loadConnections(), loadTokens()]).catch((e) => toast((e as Error).message));
+$("connections").append(skeletonWord());
+startLanguage(draw);
+startShell().catch((error) => toast(errorText(error)));
+void load();

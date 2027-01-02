@@ -14,8 +14,8 @@ Postgres (Supabase works) with its edit, student and response links.
 | --- | --- |
 | `/` | Sign-in when signed out. Signed in: Quizzes, the builder. Drop a `.docx`/`.txt` paper or paste text, check the answers in the scrolling review (tap an option to set it, Edit to fix text), set the form options, **Make form**, and get the edit and student links |
 | `/forms` | Read-only list of the forms made, with response counts, the two links, and each form's questions |
-| `/school` | Today: how many came in each class, and the meal worked out from it. A new school is set up here, followed by an optional tour |
-| `/school/meals`, `/school/stock`, `/school/amounts` | Meals: the month's menu, grain stock, and the grams and rates behind them |
+| `/school` | Today: how many came in each class, and the meal worked out from it. A new school is set up here, followed by an optional animated demo that uses example data only |
+| `/school/meals`, `/school/menus`, `/school/dishes`, `/school/stock`, `/school/amounts` | Meals: the menu each week follows, the menus themselves, the dishes, the stock, and the grams and rates behind them |
 | `/school/reports` | Every register and report by month, day or school year, as PDF or Excel |
 | `/school/settings` | School: classes, details, staff, facilities, access and the history of changes. `/school/classes` and the like open one of them |
 | `/connectors` | The Claude connector URL and connected apps, and API tokens for scripts |
@@ -44,7 +44,12 @@ totals for classes 1–5, 6–8 and the school, and the mid-day meal (प्र�
 | `src/school/` | Dates, attendance totals, input parsing, storage and API routes |
 | `src/school/meals/` | `norms.ts` (dishes, menu plan, rates), `accounts.ts` (daily use, stock, cost, balance), `defaultNorms.ts` (the quantities a new school starts with) |
 | `src/school/reports/` | One definition per report, listed in `catalog.ts`. A new entry there gets its page, PDF and Excel versions |
-| `src/school/i18n.ts` | All wording, in English and Marathi |
+| `src/school/messages/` | All wording, in English and Marathi, one file per area. `src/school/i18n.ts` joins them |
+| `src/web/ui/` | Shared controls and page parts: buttons, fields, tables, dialogs, the save bar, toasts, loading states |
+| `src/web/lib/` | Server calls, cached school data, unsaved drafts, the language and the paper reader |
+| `src/web/school/` | One file per school section. `src/web/school.ts` chooses the section from the address |
+| `src/web/quiz/` | Question cards shared by the New quiz and Forms pages |
+| `src/web/styles/` | `tokens.css` first, then one file per area. `bun run embed` joins them |
 
 Rules worth knowing:
 
@@ -52,8 +57,11 @@ Rules worth knowing:
 - A class that wasn't marked is reported as missing. It is never counted as zero or as full attendance.
 - Plates served = children present. Use = plates × grams per child for the day's dish.
 - Each week of the month follows one of up to six weekly menus. By default weeks 1, 3 and 5 follow the first and weeks 2, 4 and 6 the second. Any day can differ. Weeks start on Sunday, and Sundays are holidays.
-- Stock is a list of dated entries. The closing balance carries into the next month unless a counted opening balance is entered.
+- Stock is a list of dated entries. Setting up a school asks for the previous balance once. The stock page has one form for every kind of entry, and a register that adds them up. Its words are those of the school's workbook. The closing balance carries into the next month unless a counted opening balance is entered.
 - Changed menus, quantities and rates apply from a chosen month on, including to later months that have settings of their own. A menu can also be changed for one month only. Earlier months keep theirs.
+- In the Marathi version, actions such as Save, Edit and Close stay in English. School words are in Marathi, one word per thing.
+- What is typed but not saved stays on the device for 14 days, or until it is saved or the user signs out. Missing classes and negative stock give a warning and never block saving.
+- Words: a **menu** (मेनू) maps dishes to days of the week, a **dish** (पदार्थ) is the set of stock items it uses, and the grams per plate of each item are set once under amounts and rates. Printed registers keep the workbook's own headings.
 - On the school pages a white box is for the user to fill, plain text is worked out, and a grey field comes ready-made.
 - The academic year runs April to March.
 
@@ -212,6 +220,17 @@ app shows both links as clickable URLs with Copy and Open in new tab.
 
 Errors always look like `{ "error": { "code", "message", "details"? } }`. A failed Apps Script run
 is stored with `status: "failed"` and returned in `error.details.form`.
+
+## Changing the frontend
+
+- Use the parts in `src/web/ui/` before making a new one. Sections don't create their own buttons, fields or dialogs.
+- Colours, sizes and durations come from `src/web/styles/tokens.css`. Raw values belong only in its first block.
+- Save through `saveBar` or `run`. They stop double presses and say what failed.
+- Read school data through `page.get`. It shares repeated requests and drops answers for a page that was left.
+- Give controls that are redrawn a `key`, so the keyboard stays on them.
+- Dates, months and academic years are chosen with `datePicker`. Don't add native date fields: they look different in every browser and ignore the app's language.
+- Every word goes in `src/school/messages/` in both languages. The compiler rejects an unknown key.
+- Open work is listed in [todos-frontend-ux.md](todos-frontend-ux.md).
 
 ## Tests
 

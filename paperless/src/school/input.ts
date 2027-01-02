@@ -182,6 +182,11 @@ export function parseStockEntry(body: Body): StockEntry {
   return { kind, date: isMonthly ? firstDateOf(monthOf(date)) : date, classGroup: oneOf(body, "classGroup", CLASS_GROUP_KEYS), quantities };
 }
 
+function parseAllowance(value: unknown) {
+  const allowance = asBody(value, "allowance");
+  return byClassGroup((group) => parseQuantities(allowance[group], "allowance"));
+}
+
 export function parseNorms(value: unknown): MealNorms {
   const body = asBody(value, "norms");
   const dishes = asList(body.dishes, "dishes", 60).map((entry): Dish => {
@@ -214,6 +219,7 @@ export function parseNorms(value: unknown): MealNorms {
   return {
     effectiveFrom: parseDate(body.effectiveFrom, "effectiveFrom"),
     dishes,
+    ...(body.allowance == null ? {} : { allowance: parseAllowance(body.allowance) }),
     weekPlans,
     weekOrder,
     costPerPlate: byClassGroup((group: ClassGroupKey) => amount(cost[group], "costPerPlate")),

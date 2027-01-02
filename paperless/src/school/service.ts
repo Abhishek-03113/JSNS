@@ -92,7 +92,9 @@ export function carryForward(before: MealNorms, after: MealNorms, later: MealNor
   const isMenuChanged = isChanged("weekPlans") || isChanged("weekOrder");
   const [first, second] = isChanged("dishes") ? [after.dishes, later.dishes] : [later.dishes, isMenuChanged ? after.dishes : []];
   const known = new Set(first.map((dish) => dish.name));
+  const allowance = isChanged("allowance") ? after.allowance : later.allowance;
   return {
+    ...(allowance && { allowance }),
     effectiveFrom: isChanged("effectiveFrom") ? after.effectiveFrom : later.effectiveFrom,
     dishes: [...first, ...second.filter((dish) => !known.has(dish.name))],
     weekPlans: isMenuChanged ? after.weekPlans : later.weekPlans,

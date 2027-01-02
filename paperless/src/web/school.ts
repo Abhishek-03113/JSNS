@@ -1,134 +1,190 @@
-/* School: picks the school, the language and the section named in the address. */
+/* School: picks the school, the language and the section named in the address, and draws it. */
 import { APP_NAME } from "../brand.ts";
-import { translator, type MessageKey, type Translate } from "../school/i18n.ts";
+import { monthOf, today as todayDate } from "../school/calendar.ts";
+import type { MessageKey } from "../school/i18n.ts";
 import type { SchoolListing } from "../school/store.ts";
-import { showLanguage, storedLanguage, storeLanguage } from "./lib/language.ts";
-import { $, api, el, initShell, markNav } from "./lib/ui.ts";
+import { api, isAborted } from "./lib/api.ts";
+import { SchoolClient } from "./lib/client.ts";
+import { errorText } from "./lib/errors.ts";
+import { storedLanguage, words } from "./lib/language.ts";
+import { markNav, startLanguage, startShell } from "./lib/shell.ts";
 import { amounts } from "./school/amounts.ts";
-import { menu } from "./school/menu.ts";
-import { button, errorText, openPage, panel, type Section } from "./school/page.ts";
+import { dishes } from "./school/dishes.ts";
+import { menu, menus } from "./school/menu.ts";
+import { makePage, rememberShown, restoreShown, type Entrance, type SchoolData, type Section, type Shown } from "./school/page.ts";
 import { reports } from "./school/reports.ts";
 import { SETTINGS, settings, type SettingName } from "./school/settings.ts";
-import { classesStep, nameStep, readyStep } from "./school/setup.ts";
+import { setupStep, startSetup, type SetupStep } from "./school/setup.ts";
 import { stock } from "./school/stock.ts";
-import { today } from "./school/today.ts";
-import { drawTour, goToStop } from "./school/tour.ts";
+import { attendancePath, today } from "./school/today.ts";
+import { $, animate, show } from "./ui/dom.ts";
+import { failure, skeletonPage } from "./ui/loading.ts";
+import { toast } from "./ui/toast.ts";
 
 interface Place {
   nav: string;
   title: MessageKey;
   draw: Section;
+  /** What it asks the server for, fetched ahead when its link is pointed at. */
+  needs?: (shown: Shown) => string[];
 }
+const meals = (title: MessageKey, draw: Section): Place => ({ nav: "meals", title, draw, needs: ({ month }) => [`/meals?month=${month}`] });
 const PLACES: Record<string, Place> = {
-  today: { nav: "today", title: "nav.dashboard", draw: today },
-  meals: { nav: "meals", title: "nav.meals", draw: menu },
-  stock: { nav: "meals", title: "nav.stock", draw: stock },
-  amounts: { nav: "meals", title: "nav.amounts", draw: amounts },
-  reports: { nav: "reports", title: "nav.reports", draw: reports },
+  today: { nav: "today", title: "nav.dashboard", draw: today, needs: ({ date }) => [attendancePath(date), `/meals?month=${monthOf(date)}`] },
+  meals: meals("nav.meals", menu),
+  menus: meals("menu.library", menus),
+  dishes: meals("nav.dishes", dishes),
+  stock: meals("nav.stock", stock),
+  amounts: meals("nav.amounts", amounts),
+  reports: { nav: "reports", title: "nav.reports", draw: reports, needs: () => ["/reports"] },
   settings: { nav: "school", title: "nav.settings", draw: settings(null) },
   ...Object.fromEntries((Object.keys(SETTINGS) as SettingName[]).map((name) => [name, { nav: "school", title: SETTINGS[name].title, draw: settings(name) }])),
 };
-/** The section named in the address. Anything else, such as the former /school/attendance, is Today. */
-function currentPlace(): Place {
-  const name = location.pathname.split("/")[2] ?? "";
+/** The section an address names. Anything else, such as the former /school/attendance, is Today. */
+function placeAt(path: string): Place {
+  const name = path.split("/")[2] ?? "";
   return Object.hasOwn(PLACES, name) ? PLACES[name]! : PLACES.today!;
 }
 
 const SCHOOL_KEY = "school.selected";
-let schools: SchoolListing[] = [];
-const currentSchool = () => schools.find((school) => school.id === localStorage.getItem(SCHOOL_KEY)) ?? schools[0];
-/** The school whose classes were added just now, until the summary of what was filled in has been read. */
-let justSetUp: string | null = null;
+/** Loading quicker than this shows no placeholder, so nothing flickers. */
+const PATIENCE_MS = 180;
 
-/** Only the latest drawing may show its result, so quick clicks can't mix two sections. */
-let drawing = 0;
+const view = $("view");
+const shown = restoreShown();
+const clients = new Map<string, SchoolClient>();
+let schools: SchoolListing[] | null = null;
+/** Set while a school is being added, until its last step has been read. */
+let setup: { id: string; step: SetupStep } | null = null;
+/** Cancels the drawing under way, so a slow answer can never replace a newer page. */
+let drawing = new AbortController();
 
-async function draw() {
-  const turn = ++drawing;
-  const language = storedLanguage();
-  const t = translator(language);
-  const place = currentPlace();
-  const view = $("view");
-  showLanguage(language, t);
-  $("language").textContent = language === "mr" ? "English" : "मराठी";
-  $("language").lang = language === "mr" ? "en" : "mr";
-  markNav(place.nav);
+const currentSchool = () => schools!.find((school) => school.id === localStorage.getItem(SCHOOL_KEY)) ?? schools![0];
+function clientOf(id: string): SchoolClient {
+  const client = clients.get(id) ?? new SchoolClient(`/api/schools/${id}`);
+  clients.set(id, client);
+  return client;
+}
+
+/** `entrance` is given when something else is being shown. Without it the same page is brought up to date in place. */
+async function draw(entrance?: Entrance) {
+  drawing.abort();
+  const { signal } = (drawing = new AbortController());
+  if (!schools) return;
+  const t = words();
+  const place = placeAt(location.pathname);
   const school = currentSchool();
-  $("tour").hidden = !school;
-  if (!school) {
-    document.title = `${t("setup.nameTitle")} · ${APP_NAME}`;
-    return view.replaceChildren(nameStep(t, openNewSchool));
-  }
-  drawSchoolPicker(school, t);
-  const next = el("div", "workspace");
+  rememberShown(shown);
+  markNav(place.nav);
+  document.title = `${t(school ? place.title : "setup.nameTitle")} · ${APP_NAME}`;
+  drawSchoolPicker(school);
+
+  const next = document.createElement("div");
+  const waiting = entrance ? setTimeout(() => view.replaceChildren(...skeletonPage()), PATIENCE_MS) : 0;
+  view.setAttribute("aria-busy", "true");
   try {
-    const page = await openPage({ id: school.id, language, refresh: draw });
-    document.title = `${t(place.title)} · ${APP_NAME}`;
-    if (!page.classes.length && place === PLACES.today) {
-      next.append(
-        classesStep(page, async () => {
-          justSetUp = school.id;
-          await draw();
-        }),
-      );
-    } else if (justSetUp === school.id && place === PLACES.today) {
-      const leave = () => (justSetUp = null);
-      next.append(readyStep(page, () => (leave(), void draw().then(() => goToStop(0, t, open))), () => (leave(), void draw())));
-    } else await place.draw(page, next);
-    if (turn !== drawing) return;
-    const key = (document.activeElement as HTMLElement | null)?.dataset.key;
-    view.replaceChildren(next);
-    if (key) next.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
-    drawTour(t, open);
+    if (!school) startSetup(next, openNewSchool);
+    else {
+      const client = clientOf(school.id);
+      const page = makePage(await client.get<SchoolData>("", signal), {
+        language: storedLanguage(),
+        shown,
+        get: (path) => client.get(path, signal),
+        send: (method, path, body) => client.send(method, path, body),
+        showAddress: (path) => history.replaceState(history.state, "", path),
+        url: client.url,
+        draw,
+        say: (text) => toast(text, "done"),
+      });
+      const isSettingUp = place === PLACES.today && (setup?.id === school.id || !page.classes.length);
+      if (isSettingUp) {
+        setupStep(page, next, setup?.id === school.id ? setup.step : "classes", async (step) => {
+          setup = step ? { id: school.id, step } : null;
+          window.scrollTo(0, 0);
+          await draw("enter");
+        });
+      } else await place.draw(page, next);
+    }
+    signal.throwIfAborted();
+    const scroll = window.scrollY;
+    show(view, ...next.childNodes);
+    if (entrance) animate(view, entrance);
+    else window.scrollTo(0, scroll);
   } catch (error) {
-    if (turn !== drawing) return;
-    const box = panel();
-    box.append(el("p", "status error", errorText(error, t)), button(t("action.retry"), () => void draw()));
-    view.replaceChildren(box);
+    if (signal.aborted || isAborted(error)) return;
+    // What is already on screen is worth more than an error in its place.
+    if (!entrance && view.childElementCount && !view.querySelector(".skeleton")) toast(errorText(error), "problem", { label: t("action.retry"), run: () => void draw() });
+    else view.replaceChildren(failure(error, () => void draw(entrance ?? "enter")));
+  } finally {
+    clearTimeout(waiting);
+    if (!signal.aborted) view.removeAttribute("aria-busy");
   }
 }
 
-function drawSchoolPicker(current: SchoolListing, t: Translate) {
+function drawSchoolPicker(current: SchoolListing | undefined) {
   const picker = $<HTMLSelectElement>("school");
-  picker.hidden = schools.length < 2;
-  picker.replaceChildren(...schools.map((school) => new Option(school.name, school.id, false, school.id === current.id)));
-  picker.setAttribute("aria-label", t("shell.school"));
+  picker.hidden = schools!.length < 2;
+  picker.replaceChildren(...schools!.map((school) => new Option(school.name, school.id, false, school.id === current?.id)));
   picker.onchange = () => {
     localStorage.setItem(SCHOOL_KEY, picker.value);
-    void draw();
+    void draw("enter");
   };
 }
 
 async function loadSchools() {
-  ({ schools } = await api<{ schools: SchoolListing[] }>("GET", "/api/schools"));
-  await draw();
+  try {
+    ({ schools } = await api<{ schools: SchoolListing[] }>("GET", "/api/schools"));
+  } catch (error) {
+    return view.replaceChildren(failure(error, () => void loadSchools()));
+  }
+  await draw("enter");
 }
 async function openNewSchool(id: string) {
   localStorage.setItem(SCHOOL_KEY, id);
+  setup = { id, step: "classes" };
   await loadSchools();
 }
 
-/** Sections change without reloading the page. */
+// Moving between sections, without reloading the page
+
+history.scrollRestoration = "manual";
 async function open(path: string) {
+  history.replaceState({ scroll: window.scrollY }, "");
   history.pushState(null, "", path);
   window.scrollTo(0, 0);
-  await draw();
+  await draw("enter");
 }
+window.addEventListener("popstate", async () => {
+  const scroll = (history.state as { scroll?: number } | null)?.scroll ?? 0;
+  await draw("enter");
+  window.scrollTo(0, scroll);
+});
 
-$("language").hidden = false;
-$("language").onclick = () => {
-  storeLanguage(storedLanguage() === "mr" ? "en" : "mr");
-  void draw();
-};
-$("tour").onclick = () => void goToStop(0, translator(storedLanguage()), open);
+const schoolLink = (target: EventTarget | null) => (target as Element | null)?.closest?.<HTMLAnchorElement>('a[href^="/school"]') ?? null;
 document.addEventListener("click", (event) => {
-  const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="/school"]');
+  const link = schoolLink(event.target);
   if (!link || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
   event.preventDefault();
   void open(link.pathname);
 });
-window.addEventListener("popstate", () => void draw());
+for (const pointing of ["pointerover", "focusin"]) {
+  document.addEventListener(pointing, (event) => {
+    const link = schoolLink(event.target);
+    const school = link && schools && currentSchool();
+    if (school) placeAt(link.pathname).needs?.(shown).forEach((path) => clientOf(school.id).prefetch(path));
+  });
+}
+// Someone else may have saved while this tab was away.
+document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && clients.forEach((client) => client.forget()));
+// A tab left open overnight moves on to the new day.
+let day = todayDate();
+window.addEventListener("focus", () => {
+  if (day === todayDate()) return;
+  if (shown.date === day) shown.date = todayDate();
+  day = todayDate();
+  void draw();
+});
 
-const showError = (error: unknown) => $("view").replaceChildren(el("p", "status error", errorText(error)));
-loadSchools().catch(showError);
-initShell().catch(showError);
+startLanguage(() => void draw());
+startShell().catch((error) => toast(errorText(error)));
+void loadSchools();

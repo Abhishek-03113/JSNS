@@ -1,141 +1,179 @@
-/* Adding a school: its name, its classes, then what was filled in and what only the school knows. */
-import { MAX_GRADE } from "../../school/attendance.ts";
-import { formatDate } from "../../school/calendar.ts";
+/* Adding a school: its name, its classes, the stock that remains, then what was filled in and what only the school knows. */
+import { CLASS_GROUP_KEYS, classGroupOf, MAX_GRADE, type ClassGroupKey } from "../../school/attendance.ts";
+import { addMonths, firstDateOf, formatDate, monthOf, today } from "../../school/calendar.ts";
+import { monthLabel } from "../../school/i18n.ts";
 import { DEFAULT_NORMS } from "../../school/meals/defaultNorms.ts";
-import type { Translate } from "../../school/i18n.ts";
-import { api, el, ICON } from "../lib/ui.ts";
-import { createForm } from "./form.ts";
-import { button, errorText, labelled, panel, selectInput, type SchoolPage } from "./page.ts";
+import { FOOD_ITEMS, type FoodItem, type Quantities } from "../../school/meals/norms.ts";
+import { api } from "../lib/api.ts";
+import { DraftStore } from "../lib/drafts.ts";
+import { words } from "../lib/language.ts";
+import { button } from "../ui/button.ts";
+import { box, el, nest, row, type Content } from "../ui/dom.ts";
+import { labelled, numberInput, selectInput } from "../ui/field.ts";
+import { createForm } from "../ui/form.ts";
+import { tick } from "../ui/icons.ts";
+import { hint, panel } from "../ui/layout.ts";
+import { saveBar } from "../ui/save.ts";
+import { moveByKeys, table } from "../ui/table.ts";
+import type { SchoolPage } from "./page.ts";
+import { offerTips } from "./tip.ts";
 
-function frame(t: Translate, step: number, title: string, hint: string): HTMLElement {
-  const box = el("div", "setup");
-  const head = el("div");
-  head.append(el("p", "hint", t("setup.step", { step })), el("h1", "page-title", title), el("p", "hint", hint));
-  box.append(head);
-  return box;
+/** The steps after the name. The last one says whether the stock was filled. */
+export type SetupStep = "classes" | "stock" | "ready" | "readyWithStock";
+type GoTo = (step: SetupStep | null) => Promise<void>;
+
+function frame(step: number, title: string, explanation: string, ...content: Content[]): HTMLElement {
+  return box("setup", box("", hint(words()("setup.step", { step })), el("h1", "page-title", title), hint(explanation)), ...content);
 }
 
-export function nameStep(t: Translate, onAdded: (id: string) => Promise<void>): HTMLElement {
-  const box = frame(t, 1, t("setup.nameTitle"), t("setup.nameHint"));
-  box.append(
-    createForm({
-      fields: [{ name: "name", label: t("school.name"), kind: "text", isRequired: true }],
-      t,
-      submitLabel: t("action.continue"),
-      async onSubmit(entered) {
-        const { school } = await api<{ school: { id: string } }>("POST", "/api/schools", entered);
-        await onAdded(school.id);
-      },
-    }),
-  );
-  return box;
+export function startSetup(host: HTMLElement, onAdded: (id: string) => Promise<void>) {
+  const t = words();
+  const form = createForm({
+    draftKey: "newSchool",
+    fields: [{ name: "name", label: t("school.name"), kind: "text", isRequired: true }],
+    submitLabel: t("action.continue"),
+    async onSubmit(entered) {
+      const { school } = await api<{ school: { id: string } }>("POST", "/api/schools", entered);
+      offerTips(school.id);
+      await onAdded(school.id);
+    },
+  });
+  host.append(frame(1, t("setup.nameTitle"), t("setup.nameHint"), form));
 }
 
-/** Kept while the page is drawn again, such as in the other language. */
-const typed = new Map<number, string>();
-const range = { from: 1, to: 8 };
+export function setupStep(page: SchoolPage, host: HTMLElement, step: SetupStep, goTo: GoTo) {
+  if (step === "classes") host.append(classesStep(page, goTo));
+  else if (step === "stock") host.append(stockStep(page, goTo));
+  else host.append(readyStep(page, step === "readyWithStock", goTo));
+}
 
-export function classesStep(page: SchoolPage, onDone: () => Promise<void>): HTMLElement {
-  const { t } = page;
-  const box = frame(t, 2, t("setup.classesTitle"), t("setup.classesHint"));
+interface ClassesDraft {
+  from: number;
+  to: number;
+  /** As typed, by grade. */
+  enrolled: Record<number, string>;
+}
+const classDrafts = new DraftStore<ClassesDraft>("setupClasses");
+
+function classesStep(page: SchoolPage, goTo: GoTo): HTMLElement {
+  const { t, school } = page;
+  const draft = classDrafts.get(school.id) ?? { from: 1, to: 8, enrolled: {} };
   const grades = Array.from({ length: MAX_GRADE }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
-  const fields = el("div", "setup-classes");
-  const total = el("span");
-  total.setAttribute("role", "status");
-  const problem = el("span", "note");
-  problem.setAttribute("role", "alert");
+  const fields = box("setup-classes");
 
   const entered = () =>
-    Array.from({ length: range.to - range.from + 1 }, (_, i) => range.from + i)
-      .map((grade) => ({ grade, enrolled: Number(typed.get(grade) || 0) }))
+    Array.from({ length: draft.to - draft.from + 1 }, (_, i) => draft.from + i)
+      .map((grade) => ({ grade, section: "", enrolled: Number(draft.enrolled[grade] || 0) }))
       .filter(({ enrolled }) => enrolled > 0);
-  const next = button(
-    t("action.continue"),
-    async () => {
-      next.disabled = true;
-      next.textContent = t("action.saving");
-      try {
-        await page.send("POST", "/classes/batch", { classes: entered().map((schoolClass) => ({ ...schoolClass, section: "" })) });
-        await onDone();
-      } catch (error) {
-        problem.textContent = errorText(error, t);
-        next.textContent = t("action.continue");
-        update();
-      }
+  const bar = saveBar({
+    label: t("action.continue"),
+    async onSave() {
+      await page.send("POST", "/classes/batch", { classes: entered() });
+      classDrafts.delete(school.id);
+      await goTo("stock");
     },
-    "btn btn-primary",
-  );
+  });
   const update = () => {
     const classes = entered();
-    total.textContent = t("setup.total", { students: classes.reduce((sum, { enrolled }) => sum + enrolled, 0), classes: classes.length });
-    next.disabled = !classes.length || classes.some(({ enrolled }) => !Number.isInteger(enrolled));
+    const note = t("setup.total", { students: classes.reduce((sum, { enrolled }) => sum + enrolled, 0), classes: classes.length });
+    bar.update({ isDirty: classes.length > 0, isBlocked: classes.some(({ enrolled }) => !Number.isInteger(enrolled)), note });
+  };
+  const changed = () => {
+    classDrafts.set(school.id, draft);
+    update();
   };
   const draw = () => {
     fields.replaceChildren();
-    for (let grade = range.from; grade <= range.to; grade++) {
-      const input = el("input", "input");
-      Object.assign(input, { type: "number", inputMode: "numeric", min: "0", value: typed.get(grade) ?? "" });
-      input.oninput = () => {
-        typed.set(grade, input.value);
-        problem.textContent = "";
-        update();
-      };
-      const field = el("label", "field", `${t("class.class")} ${grade}`);
-      field.append(input);
-      fields.append(field);
+    for (let grade = draft.from; grade <= draft.to; grade++) {
+      const input = numberInput(draft.enrolled[grade] ?? "", (value) => {
+        draft.enrolled[grade] = value;
+        changed();
+      }, { isWhole: true, key: `grade ${grade}` });
+      input.classList.remove("count");
+      fields.append(nest(el("label", "field", `${t("class.class")} ${grade}`), input));
     }
     update();
   };
-  const first = selectInput(grades, String(range.from), (value) => {
-    range.from = Number(value);
-    if (range.to < range.from) last.value = String((range.to = range.from));
+  const first = selectInput(grades, String(draft.from), (value) => {
+    draft.from = Number(value);
+    if (draft.to < draft.from) last.value = String((draft.to = draft.from));
+    changed();
     draw();
-  });
-  const last = selectInput(grades, String(range.to), (value) => {
-    range.to = Number(value);
-    if (range.from > range.to) first.value = String((range.from = range.to));
+  }, { isReady: true });
+  const last = selectInput(grades, String(draft.to), (value) => {
+    draft.to = Number(value);
+    if (draft.from > draft.to) first.value = String((draft.from = draft.to));
+    changed();
     draw();
-  });
-  for (const select of [first, last]) select.classList.add("ready");
-  const filters = el("div", "filters");
-  filters.append(labelled(t("setup.fromClass"), first), labelled(t("setup.toClass"), last));
-  const foot = el("div", "row");
-  foot.append(next, total, problem);
+  }, { isReady: true });
   draw();
-  box.append(filters, fields, foot, el("p", "hint", t("setup.sectionsLater")));
-  return box;
+  const range = box("filters", labelled(t("setup.fromClass"), first), labelled(t("setup.toClass"), last));
+  return frame(2, t("setup.classesTitle"), t("setup.classesHint"), range, fields, hint(t("setup.sectionsLater")), bar.element);
 }
 
-export function readyStep(page: SchoolPage, onTour: () => void, onSkip: () => void): HTMLElement {
-  const { t } = page;
-  const box = frame(t, 3, t("setup.readyTitle", { school: page.school.name }), t("setup.readyHint"));
-  const item = (title: string, hint: string, isDone: boolean) => {
-    const row = el("div", "setup-item");
-    if (isDone) row.innerHTML = ICON.tick;
-    const text = el("div");
-    text.append(el("b", undefined, title), el("span", "hint", hint));
-    row.append(text);
-    return row;
-  };
-  const filled = panel(t("setup.filled"));
-  filled.append(
-    item(t("setup.total", { students: page.classes.reduce((sum, { enrolled }) => sum + enrolled, 0), classes: page.classes.length }), t("setup.filledClasses"), true),
+/** As typed, by class group and item. */
+const stockDrafts = new DraftStore<Record<string, string>>("setupStock");
+
+/** What remained last month, the one stock figure the app can't work out. */
+function stockStep(page: SchoolPage, goTo: GoTo): HTMLElement {
+  const { t, language, school } = page;
+  const month = monthOf(today());
+  const typed = stockDrafts.get(school.id) ?? {};
+  const groups = CLASS_GROUP_KEYS.filter((group) => page.classes.some(({ grade }) => classGroupOf(grade) === group));
+  const keyOf = (group: ClassGroupKey, item: FoodItem) => `${group} ${item}`;
+  const enteredFor = (group: ClassGroupKey): Quantities => Object.fromEntries(FOOD_ITEMS.filter((item) => typed[keyOf(group, item)]).map((item) => [item, Number(typed[keyOf(group, item)])]));
+
+  const bar = saveBar({
+    label: t("action.save"),
+    after: [button(t("setup.skip"), () => void goTo("ready"))],
+    async onSave() {
+      for (const group of groups) {
+        const quantities = enteredFor(group);
+        if (!Object.keys(quantities).length) continue;
+        await page.send("POST", "/meals/stock", { kind: "opening", classGroup: group, date: firstDateOf(month), quantities });
+        // If the other class group fails, this one isn't sent again.
+        for (const item of FOOD_ITEMS) delete typed[keyOf(group, item)];
+        stockDrafts.set(school.id, typed);
+      }
+      stockDrafts.delete(school.id);
+      await goTo("readyWithStock");
+    },
+  });
+  const update = () => bar.update({ isDirty: groups.some((group) => Object.keys(enteredFor(group)).length), note: t("stock.leaveEmpty") });
+  const input = (group: ClassGroupKey, item: FoodItem) =>
+    numberInput(typed[keyOf(group, item)] ?? "", (value) => {
+      typed[keyOf(group, item)] = value;
+      stockDrafts.set(school.id, typed);
+      update();
+    }, { key: keyOf(group, item), describe: `${t(`food.${item}`)}, ${t(`attendance.${group}`)}, ${t("meals.kg")}` });
+  const sheet = table(
+    [{ label: t("stock.item") }, ...groups.map((group) => ({ label: `${t(`attendance.${group}`)}, ${t("meals.kgShort")}`, isFill: true }))],
+    FOOD_ITEMS.map((item) => ({ cells: [t(`food.${item}`), ...groups.map((group) => input(group, item))] })),
+  );
+  moveByKeys(sheet, () => bar.element.querySelector<HTMLElement>("button:not([disabled])"));
+  update();
+  return frame(3, t("setup.stockTitle"), t("setup.stockHint", { month: monthLabel(language, addMonths(month, -1)) }), sheet, bar.element);
+}
+
+function readyStep(page: SchoolPage, isStockFilled: boolean, goTo: GoTo): HTMLElement {
+  const { t, classes, school } = page;
+  const item = (title: string, explanation: string, isDone: boolean) => box("setup-item", isDone && tick(true), box("", el("b", undefined, title), el("span", "hint", explanation)));
+  const total = t("setup.total", { students: classes.reduce((sum, { enrolled }) => sum + enrolled, 0), classes: classes.length });
+  const filled = panel(
+    t("setup.filled"),
+    item(total, t("setup.filledClasses"), true),
+    isStockFilled && item(t("setup.filledStock"), t("setup.filledStockHint"), true),
     item(t("setup.filledMenu", { count: DEFAULT_NORMS.dishes.length }), t("setup.filledMenuHint"), true),
     item(t("setup.filledNorms"), t("setup.filledNormsHint", { date: formatDate(DEFAULT_NORMS.effectiveFrom) }), true),
     item(t("setup.filledHolidays"), t("setup.filledHolidaysHint"), true),
     item(t("setup.filledReports"), t("setup.filledReportsHint"), true),
   );
-  const yours = panel(t("setup.onlyYou"));
-  yours.append(
+  const yours = panel(
+    t("setup.onlyYou"),
     item(t("report.attendanceGroup"), t("setup.onlyAttendanceHint"), false),
-    item(t("setup.onlyStock"), t("setup.onlyStockHint"), false),
+    !isStockFilled && item(t("setup.onlyStock"), t("setup.onlyStockHint"), false),
     item(t("setup.onlyDeliveries"), t("setup.onlyDeliveriesHint"), false),
     item(t("setup.onlyDetails"), t("setup.onlyDetailsHint"), false),
   );
-  const pair = el("div", "setup-pair");
-  pair.append(filled, yours);
-  const foot = el("div", "row");
-  foot.append(button(t("setup.startTour"), onTour, "btn btn-primary"), button(t("setup.skipTour"), onSkip));
-  box.append(pair, foot);
-  return box;
+  return frame(4, t("setup.readyTitle", { school: school.name }), t("setup.readyHint"), box("setup-pair", filled, yours), row(button(t("setup.start"), () => void goTo(null), { variant: "primary" })));
 }

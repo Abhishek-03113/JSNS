@@ -1,46 +1,40 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+{{HEAD}}
 <title>New quiz · {{APP_NAME}}</title>
-<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@500&family=Inter:wght@400;500;600&family=Noto+Sans+Devanagari:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="/assets/styles.css">
 </head>
-<body data-nav-current="quizzes">
+<body data-nav-current="quizzes" data-title="quiz.new">
 {{HEADER}}
 
 <main class="page">
-  <nav class="tabs" aria-label="Quizzes">
-    <a class="tab" href="/" aria-current="page">New quiz</a>
-    <a class="tab" href="/forms">Forms made</a>
+  <nav class="tabs" aria-label="Quizzes" data-label-message="quiz.tabs">
+    <a class="tab" href="/" aria-current="page" data-message="quiz.new">New quiz</a>
+    <a class="tab" href="/forms" data-message="quiz.made">Forms made</a>
   </nav>
   <section class="start hero" id="start" aria-labelledby="start-h">
   <div class="hero-copy">
-    <h1 class="hero-title" id="start-h">Turn a question paper into a graded Google Form</h1>
+    <h1 class="hero-title" id="start-h" data-message="quiz.heroTitle">Turn a question paper into a graded Google Form</h1>
     <div class="drop" id="drop">
-      <div class="drop-title">Drop a question paper</div>
-      <div class="muted">.docx or .txt</div>
+      <div class="drop-title" data-message="quiz.drop">Drop a question paper</div>
+      <div class="muted" data-message="quiz.fileTypes">.docx or .txt</div>
       <div class="row">
-        <button class="btn btn-primary" id="pick" type="button">Choose file</button>
-        <button class="btn btn-secondary" id="paste-open" type="button">Paste text</button>
+        <button class="btn btn-primary" id="pick" type="button" data-message="quiz.chooseFile">Choose file</button>
+        <button class="btn btn-secondary" id="paste-open" type="button" data-message="quiz.paste">Paste text</button>
       </div>
       <input id="file" type="file" accept=".docx,.txt,.md,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
     </div>
     <div class="paste" id="paste" hidden>
-      <textarea id="paste-text" aria-label="Question paper text" placeholder="Q1. Which sentence is in the simple present tense?&#10;A) She is playing the piano.&#10;B) They walk to school every day.&#10;&#10;ANSWER KEY:&#10;1. B"></textarea>
+      <textarea id="paste-text" aria-label="Question paper text" data-label-message="quiz.pasteLabel" placeholder="Q1. Which sentence is in the simple present tense?&#10;A) She is playing the piano.&#10;B) They walk to school every day.&#10;&#10;ANSWER KEY:&#10;1. B"></textarea>
       <div class="row end">
-        <button class="btn btn-secondary" id="paste-cancel" type="button">Cancel</button>
-        <button class="btn btn-primary" id="paste-go" type="button">Read text</button>
+        <button class="btn btn-secondary" id="paste-cancel" type="button" data-message="action.cancel">Cancel</button>
+        <button class="btn btn-primary" id="paste-go" type="button" data-message="quiz.read">Read text</button>
       </div>
     </div>
     <div class="status error" id="status" aria-live="polite" hidden></div>
     <div class="row start-links">
-      <button class="text-btn" id="example" type="button">See an example</button>
-      <button class="text-btn" id="back" type="button" hidden>Back to preview</button>
+      <button class="text-btn" id="example" type="button" data-message="quiz.seeExample">See an example</button>
+      <button class="text-btn" id="back" type="button" hidden data-message="quiz.back">Back to preview</button>
     </div>
   </div>
   <div class="hero-visual" aria-hidden="true">
@@ -63,46 +57,43 @@
   </div>
   </section>
 
-  <section class="workspace" id="workspace" aria-label="Preview" hidden>
+  <section class="workspace" id="workspace" aria-label="Preview" data-label-message="quiz.preview" hidden>
     <div class="page-head">
       <div class="paper">
         <h1 class="page-title" id="file-name"></h1>
-        <span class="example-tag" id="example-tag" hidden>Example</span>
+        <span class="example-tag" id="example-tag" hidden data-message="quiz.exampleTag">Example</span>
       </div>
-      <button class="btn btn-secondary" id="replace" type="button">Start over</button>
+      <button class="btn btn-secondary" id="replace" type="button" data-message="quiz.startOver">Start over</button>
     </div>
 
     <div class="builder">
-      <section class="builder-main" aria-label="Questions">
+      <section class="builder-main" aria-label="Questions" data-label-message="quiz.questions">
         <div class="review" id="review">
           <div class="review-bar">
-            <div class="tabs" role="tablist" aria-label="Show">
-              <button class="tab" role="tab" id="tab-all" aria-selected="true" type="button">All</button>
-              <button class="tab" role="tab" id="tab-flag" aria-selected="false" type="button">Needs a look</button>
-            </div>
+            <div id="filters"></div>
             <div class="row">
-              <button class="btn btn-secondary" id="suggest" type="button" hidden>Suggest answers</button>
+              <button class="btn btn-secondary" id="suggest" type="button" hidden data-message="quiz.suggest">Suggest answers</button>
               <span class="muted num" id="review-meta"></span>
             </div>
           </div>
-          <div class="qscroll" id="list" tabindex="0" aria-label="Questions"></div>
+          <div class="qscroll" id="list" tabindex="0" aria-label="Questions" data-label-message="quiz.questions"></div>
         </div>
       </section>
 
-    <aside class="builder-side panel" aria-label="Form">
-      <div class="field"><label for="s-title">Title</label><input id="s-title" type="text" autocomplete="off"></div>
-      <div class="field small"><label for="s-points">Marks each</label><input id="s-points" type="number" min="0" max="100" value="1"></div>
+    <aside class="builder-side panel" id="form-settings" aria-label="Form" data-label-message="quiz.form">
+      <div class="field"><label for="s-title" data-message="quiz.title">Title</label><input id="s-title" type="text" autocomplete="off"></div>
+      <div class="field small"><label for="s-points" data-message="quiz.marksEach">Marks each</label><input id="s-points" type="number" min="0" max="100" value="1"></div>
       <div class="checks">
-        <label class="check"><input id="s-student" type="checkbox" checked>Name and roll number</label>
-        <label class="check"><input id="s-letters" type="checkbox" checked>Keep option letters</label>
-        <label class="check"><input id="s-headings" type="checkbox" checked>Section headings</label>
-        <label class="check"><input id="s-pages" type="checkbox">Sections on separate pages</label>
-        <label class="check"><input id="s-shuffle" type="checkbox">Shuffle questions</label>
+        <label class="check"><input id="s-student" type="checkbox" checked><span data-message="quiz.askName">Name and roll number</span></label>
+        <label class="check"><input id="s-letters" type="checkbox" checked><span data-message="quiz.keepLetters">Keep option letters</span></label>
+        <label class="check"><input id="s-headings" type="checkbox" checked><span data-message="quiz.headings">Section headings</span></label>
+        <label class="check"><input id="s-pages" type="checkbox"><span data-message="quiz.pages">Sections on separate pages</span></label>
+        <label class="check"><input id="s-shuffle" type="checkbox"><span data-message="quiz.shuffle">Shuffle questions</span></label>
       </div>
       <details class="more">
-        <summary>Description and confirmation</summary>
-        <div class="field"><label for="s-desc">Description</label><textarea id="s-desc" rows="2"></textarea></div>
-        <div class="field"><label for="s-confirm">After submitting</label><textarea id="s-confirm" rows="2"></textarea></div>
+        <summary data-message="quiz.more">Description and confirmation</summary>
+        <div class="field"><label for="s-desc" data-message="quiz.description">Description</label><textarea id="s-desc" rows="2"></textarea></div>
+        <div class="field"><label for="s-confirm" data-message="quiz.afterSubmitting">After submitting</label><textarea id="s-confirm" rows="2"></textarea></div>
       </details>
       <div class="side-foot">
         <div class="warn-line" id="warn" hidden></div>
@@ -114,7 +105,6 @@
     </div>
   </section>
 </main>
-<div class="toast" id="toast" role="status" hidden></div>
 <script type="module" src="/assets/builder.js"></script>
 </body>
 </html>

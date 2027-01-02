@@ -1,433 +1,301 @@
 /* New quiz: read a paper, check the answers, make the Google Form. */
+import { api, ApiError } from "./lib/api.ts";
 import { readDocx } from "./lib/docx.ts";
+import { DraftStore } from "./lib/drafts.ts";
+import { errorText } from "./lib/errors.ts";
 import { EXAMPLE_NAME, EXAMPLE_PAPER } from "./lib/example.ts";
-import {
-  buildPayload,
-  defaultSettings,
-  docxToLines,
-  isQuestion,
-  isSection,
-  needsLook,
-  parse,
-  parseText,
-  splitLines,
-  type FlagType,
-  type FormSettings,
-  type Question,
-  type QuizModel,
-} from "./lib/mcq.ts";
-import { $, api, ApiError, el, ICON, initShell, linkRow, plural, toast, type Me } from "./lib/ui.ts";
+import { words } from "./lib/language.ts";
+import { buildPayload, defaultSettings, docxToLines, isQuestion, isSection, needsLook, parse, parseText, splitLines, type FormSettings, type QuizModel } from "./lib/mcq.ts";
+import { startLanguage, startShell, type Me } from "./lib/shell.ts";
+import { reviewCard } from "./quiz/reviewCard.ts";
+import { sectionRow } from "./quiz/question.ts";
+import { $, box, el, show } from "./ui/dom.ts";
+import { tick } from "./ui/icons.ts";
+import { tabs } from "./ui/layout.ts";
+import { linkRow } from "./ui/links.ts";
+import { run } from "./ui/save.ts";
+import { toast } from "./ui/toast.ts";
 
 interface MadeForm {
-  title: string;
-  status: string;
-  error: string | null;
-  questionCount: number;
   editUrl: string | null;
   studentUrl: string | null;
   publishedUrl: string | null;
 }
+type Filter = "all" | "flag";
+/** The quiz being checked. */
+interface Quiz {
+  model: QuizModel;
+  /** Name of the file it came from, or null when it was pasted. */
+  fileName: string | null;
+  isExample: boolean;
+  settings: FormSettings;
+}
+/** Kept until the form is made, so a refresh doesn't lose the checking. */
+const drafts = new DraftStore<Quiz>("quiz");
+const DRAFT = "current";
 
-const state = {
-  model: null as QuizModel | null,
-  fileName: "",
-  example: false,
-  filter: "all" as "all" | "flag",
-  editing: new Set<number>(),
-  making: false,
-};
+let quiz: Quiz | null = drafts.get(DRAFT);
+let filter: Filter = "all";
+let isMaking = false;
+let made: MadeForm | null = null;
 let me: Me | null = null;
-/** Question number for each item index, from the last full list render. */
+const editing = new Set<number>();
+/** Question number by its place in the paper, from the last time the list was drawn. */
 const numbers = new Map<number, number>();
 
-const CHIP: Partial<Record<FlagType, string>> = {
-  conflict: "Key vs *",
-  noanswer: "No answer",
-  dupe: "Repeated option",
-  few: "Too few options",
-  odd: "Odd characters",
-};
-
-const questions = () => (state.model ? state.model.items.filter(isQuestion) : []);
-const optName = (q: Question, i: number) => (q.options[i] ? q.options[i]!.label + ") " + q.options[i]!.text : "");
-
-function noteFor(q: Question, t: FlagType, alt?: number, texts?: string[]): string | null {
-  if (t === "conflict") return `Key says ${optName(q, q.answer)}, paper marks ${optName(q, alt ?? -1)}`;
-  if (t === "noanswer") return q.answer < 0 ? "Pick the correct option" : null;
-  if (t === "dupe") return "Removed repeated " + (texts || []).join(", ");
-  if (t === "few") return "Fewer than two options. Edit to fix";
-  if (t === "odd") return "Characters from another script. Check the spelling";
-  return null;
+const questions = () => quiz?.model.items.filter(isQuestion) ?? [];
+const keepDraft = () => void (quiz && drafts.set(DRAFT, quiz));
+function setLine(id: string, text: string) {
+  $(id).textContent = text;
+  $(id).hidden = !text;
 }
 
 /* Loading a paper */
 
-function setStatus(text: string | null) {
-  const s = $("status");
-  s.textContent = text || "";
-  s.hidden = !text;
-}
-
-/** Start screen (upload) or workspace (preview + form). */
-function showStart(open: boolean) {
-  $("start").hidden = !open;
-  $("workspace").hidden = open;
-  $("back").hidden = !state.model;
+/** The start screen, or the quiz being checked. */
+function showStart(isOpen: boolean) {
+  $("start").hidden = !isOpen;
+  $("workspace").hidden = isOpen;
+  $("back").hidden = !quiz;
   $("paste").hidden = true;
-  if (!open) setStatus(null);
+  setLine("status", "");
   window.scrollTo(0, 0);
 }
 
-function loadModel(model: QuizModel, name: string, example: boolean) {
-  if (!model.items.some(isQuestion)) {
-    setStatus(`No questions found in ${name}. Number each question (1. or Q1.) and label options A) to D)`);
-    return;
-  }
-  setStatus(null);
-  state.model = model;
-  state.fileName = name;
-  state.example = example;
-  state.editing.clear();
-  state.filter = "all";
-  const st = defaultSettings(model, name.replace(/\.[^.]+$/, ""));
-  $<HTMLInputElement>("s-title").value = st.title;
-  $<HTMLTextAreaElement>("s-desc").value = st.description;
-  $<HTMLTextAreaElement>("s-confirm").value = st.confirm;
-  $("file-name").textContent = example ? "Example quiz" : name;
-  $("example-tag").hidden = !example;
-  $("made").hidden = true;
-  makeStatus(null);
+function open(model: QuizModel, source: { fileName: string | null; isExample?: boolean }) {
+  const t = words();
+  const name = source.fileName ?? t("quiz.pastedName");
+  if (!model.items.some(isQuestion)) return setLine("status", t("quiz.error.noQuestions", { name }));
+  const { title, description, confirm } = defaultSettings(model, name.replace(/\.[^.]+$/, ""));
+  quiz = { model, fileName: source.fileName, isExample: source.isExample ?? false, settings: { ...readSettings(), title, description, confirm } };
+  keepDraft();
+  editing.clear();
+  filter = "all";
+  made = null;
+  setLine("make-status", "");
+  fillSettings();
   showStart(false);
-  renderAll();
+  draw();
 }
 
 async function readFile(file: File) {
+  const t = words();
   const name = file.name || "paper";
-  const ext = (name.split(".").pop() || "").toLowerCase();
-  if (ext === "pdf") return setStatus("PDFs can't be read. Save it as .docx, or paste the text");
-  if (ext === "doc") return setStatus("Old .doc files can't be read. Save it as .docx");
+  const extension = name.split(".").pop()?.toLowerCase();
+  if (extension === "pdf" || extension === "doc") return setLine("status", t(`quiz.error.${extension}`));
   try {
-    if (ext === "docx") {
-      const doc = await readDocx(file);
-      if (!doc) return setStatus(`${name} isn't a Word document. Save it again as .docx`);
-      loadModel(parse(docxToLines(doc)), name, false);
-    } else loadModel(parse(splitLines(await file.text())), name, false);
+    if (extension !== "docx") return open(parse(splitLines(await file.text())), { fileName: name });
+    const document = await readDocx(file);
+    if (!document) return setLine("status", t("quiz.error.notWord", { name }));
+    open(parse(docxToLines(document)), { fileName: name });
   } catch {
-    setStatus(`${name} couldn't be read. Try Paste text`);
+    setLine("status", t("quiz.error.unreadable", { name }));
   }
 }
 
-/* Review list */
+/* Checking the questions */
 
-function renderMeta() {
-  const qs = questions();
-  const flagged = qs.filter(needsLook).length;
-  $("tab-all").textContent = "All " + qs.length;
-  $("tab-flag").textContent = "Needs a look " + flagged;
-  $("tab-all").setAttribute("aria-selected", String(state.filter === "all"));
-  $("tab-flag").setAttribute("aria-selected", String(state.filter === "flag"));
-  const pts = Math.max(0, Math.floor(Number($<HTMLInputElement>("s-points").value)) || 0);
-  $("review-meta").textContent = plural(qs.length * pts, "mark", "marks");
-  $("suggest").hidden = !me?.features.answerSuggestions || !qs.some((q) => q.answer < 0);
+function drawCounts() {
+  const t = words();
+  const all = questions();
+  const options = [
+    { key: "all", label: t("quiz.all", { count: all.length }) },
+    { key: "flag", label: t("quiz.toCheck", { count: all.filter(needsLook).length }) },
+  ];
+  show(
+    $("filters"),
+    tabs(t("quiz.show"), options, filter, (key) => {
+      filter = key as Filter;
+      draw();
+    }),
+  );
+  const marks = Math.max(0, Math.floor(quiz?.settings.points ?? 0) || 0);
+  $("review-meta").textContent = t("quiz.marks", { count: all.length * marks });
+  $("suggest").hidden = !me?.features.answerSuggestions || all.every(({ answer }) => answer >= 0);
 }
 
-function renderCard(q: Question, idx: number, no: number): HTMLElement {
-  const flagged = needsLook(q);
-  const card = el("article", "q" + (flagged ? " flagged" : ""));
-  card.id = "q-" + idx;
-  const head = el("div", "q-head");
-  head.append(el("span", "q-num", String(no)));
-  head.append(el("span", "spacer"));
-  if (!q.reviewed) for (const f of q.flags) if (CHIP[f.t]) head.append(el("span", "chip warn", CHIP[f.t]));
-  if (!state.editing.has(idx)) {
-    const edit = el("button", "text-btn", "Edit");
-    edit.type = "button";
-    edit.setAttribute("aria-label", "Edit question " + no);
-    edit.onclick = () => {
-      state.editing.add(idx);
-      updateCard(idx);
-      $("q-" + idx)?.querySelector<HTMLElement>("textarea")?.focus();
-    };
-    head.append(edit);
-  }
-  card.append(head);
-
-  if (state.editing.has(idx)) {
-    const ta = el("textarea", "edit-field");
-    ta.value = q.q;
-    ta.setAttribute("aria-label", "Question text");
-    ta.oninput = () => (q.q = ta.value);
-    card.append(ta);
-    q.options.forEach((o) => {
-      const row = el("div", "edit-opt");
-      const inp = el("input", "edit-field");
-      inp.type = "text";
-      inp.value = o.text;
-      inp.setAttribute("aria-label", "Option " + o.label);
-      inp.oninput = () => (o.text = inp.value);
-      row.append(el("span", "lbl", o.label), inp);
-      card.append(row);
-    });
-    const foot = el("div", "q-foot");
-    const doneBtn = el("button", "btn btn-secondary", "Done");
-    doneBtn.type = "button";
-    doneBtn.onclick = () => {
-      q.options = q.options.filter((o, oi) => {
-        const keep = o.text.trim() !== "";
-        if (!keep && q.answer === oi) q.answer = -1;
-        return keep;
-      });
-      q.flags = q.flags.filter((f) => f.t !== "odd" && f.t !== "dupe" && !(f.t === "few" && q.options.length >= 2));
-      state.editing.delete(idx);
-      updateCard(idx);
-    };
-    const add = el("button", "text-btn", "Add option");
-    add.type = "button";
-    add.onclick = () => {
-      const used = q.options.map((o) => o.label);
-      const set = [["A", "B", "C", "D", "E", "F"], ["a", "b", "c", "d", "e", "f"], ["अ", "ब", "क", "ड", "इ"]].find((s) => used.every((u) => s.includes(u))) || ["A", "B", "C", "D", "E", "F"];
-      q.options.push({ label: set.find((l) => !used.includes(l)) || String(q.options.length + 1), text: "" });
-      updateCard(idx);
-      const inputs = $("q-" + idx)?.querySelectorAll<HTMLInputElement>("input.edit-field");
-      inputs?.[inputs.length - 1]?.focus();
-    };
-    foot.append(doneBtn, add);
-    card.append(foot);
-    return card;
-  }
-
-  card.append(el("p", "q-text", q.q));
-  if (q.word) {
-    const w = el("p", "q-word", "Underlined: ");
-    w.append(el("b", undefined, q.word));
-    card.append(w);
-  }
-  const alt = q.flags.find((f) => f.t === "conflict")?.alt;
-  const opts = el("div", "opts");
-  q.options.forEach((o, oi) => {
-    const b = el("button", "opt" + (oi === q.answer ? " is-correct" : "") + (!q.reviewed && oi === alt ? " is-alt" : ""));
-    b.type = "button";
-    b.setAttribute("aria-pressed", String(oi === q.answer));
-    b.append(el("span", "lbl", o.label), el("span", "otext", o.text));
-    b.insertAdjacentHTML("beforeend", ICON.tick);
-    b.onclick = () => {
-      q.answer = oi;
-      q.reviewed = true;
-      q.source = "you";
-      q.flags = q.flags.filter((f) => !["noanswer", "conflict"].includes(f.t));
-      updateCard(idx, true);
-    };
-    opts.append(b);
+function cardAt(index: number): HTMLElement | null {
+  const question = quiz?.model.items[index];
+  if (!question || !isQuestion(question)) return null;
+  const card = reviewCard({
+    question,
+    number: numbers.get(index) ?? 0,
+    isEditing: editing.has(index),
+    onEdit(isEditing) {
+      if (isEditing) editing.add(index);
+      else editing.delete(index);
+      redrawCard(index)?.querySelector<HTMLElement>(isEditing ? "textarea" : ".q-head button")?.focus({ preventScroll: true });
+    },
+    onChange(focus) {
+      const fresh = redrawCard(index);
+      if (focus === "answer") fresh?.querySelector<HTMLElement>(".opt.is-correct")?.focus({ preventScroll: true });
+      if (focus === "lastOption") [...(fresh?.querySelectorAll<HTMLElement>("input.edit-field") ?? [])].at(-1)?.focus();
+    },
+    onType: keepDraft,
   });
-  card.append(opts);
-
-  if (!q.reviewed) {
-    for (const f of q.flags) {
-      const n = noteFor(q, f.t, f.alt, f.texts);
-      if (n) card.append(el("div", "note", n));
-    }
-  }
-  if (flagged && q.answer >= 0) {
-    const foot = el("div", "q-foot");
-    const ok = el("button", "btn btn-secondary", "Looks right");
-    ok.type = "button";
-    ok.onclick = () => {
-      q.reviewed = true;
-      updateCard(idx, true);
-    };
-    foot.append(ok);
-    card.append(foot);
-  }
+  card.id = `q-${index}`;
+  return card;
+}
+/** Replaces one card and the counts. A card fixed under "Needs a look" stays until the tab changes, so nothing jumps. */
+function redrawCard(index: number): HTMLElement | null {
+  keepDraft();
+  const card = cardAt(index);
+  if (card) $(`q-${index}`)?.replaceWith(card);
+  drawCounts();
+  drawMaking();
   return card;
 }
 
-/** Rebuilds the whole list (new paper, tab switch). Built off-document, inserted once. */
-function renderList() {
+function drawList() {
   const list = $("list");
-  const keep = list.scrollTop;
+  const top = list.scrollTop;
   numbers.clear();
-  if (!state.model) return list.replaceChildren();
-  const frag = document.createDocumentFragment();
-  let no = 0;
-  let shown = 0;
-  state.model.items.forEach((it, idx) => {
-    if (isSection(it)) {
-      if (state.filter !== "all") return;
-      const row = el("div", "sec-row");
-      row.append(el("h3", undefined, it.section));
-      if (it.help) row.append(el("p", undefined, it.help));
-      frag.append(row);
+  const cards: HTMLElement[] = [];
+  quiz?.model.items.forEach((item, index) => {
+    if (isSection(item)) {
+      if (filter === "all") cards.push(sectionRow(item.section, item.help));
       return;
     }
-    numbers.set(idx, ++no);
-    if (state.filter === "flag" && !needsLook(it)) return;
-    frag.append(renderCard(it, idx, no));
-    shown++;
+    numbers.set(index, numbers.size + 1);
+    if (filter === "all" || needsLook(item)) cards.push(cardAt(index)!);
   });
-  if (!shown) frag.append(el("div", "empty", state.filter === "flag" ? "Nothing needs a look" : "No questions"));
-  list.replaceChildren(frag);
-  list.scrollTop = keep;
+  const nothing = () => box("empty", words()(filter === "flag" ? "quiz.nothingToCheck" : "quiz.noQuestions"));
+  list.replaceChildren(...(cards.length ? cards : [nothing()]));
+  list.scrollTop = top;
 }
 
-/**
- * One question changed: swap just its card and refresh the counters, instead of rebuilding every
- * card. In "Needs a look" the fixed card stays put until the tab changes, so nothing jumps.
- */
-function updateCard(idx: number, focusAnswer = false) {
-  const it = state.model?.items[idx];
-  const old = document.getElementById("q-" + idx);
-  if (!it || !isQuestion(it) || !old) return renderAll();
-  const card = renderCard(it, idx, numbers.get(idx) ?? 0);
-  old.replaceWith(card);
-  renderMeta();
-  renderSide();
-  if (focusAnswer) card.querySelector<HTMLElement>(".opt.is-correct")?.focus({ preventScroll: true });
+/* Making the form */
+
+const TEXTS = { title: "s-title", description: "s-desc", confirm: "s-confirm" } as const;
+const CHECKS = { student: "s-student", keepLetters: "s-letters", headings: "s-headings", pages: "s-pages", shuffle: "s-shuffle" } as const;
+type TextSetting = keyof typeof TEXTS;
+type CheckSetting = keyof typeof CHECKS;
+
+function readSettings(): FormSettings {
+  const texts = Object.fromEntries(Object.entries(TEXTS).map(([name, id]) => [name, $<HTMLInputElement>(id).value])) as Record<TextSetting, string>;
+  const checks = Object.fromEntries(Object.entries(CHECKS).map(([name, id]) => [name, $<HTMLInputElement>(id).checked])) as Record<CheckSetting, boolean>;
+  return { ...texts, ...checks, points: Number($<HTMLInputElement>("s-points").value) };
+}
+function fillSettings() {
+  if (!quiz) return;
+  for (const [name, id] of Object.entries(TEXTS)) $<HTMLInputElement>(id).value = quiz.settings[name as TextSetting];
+  for (const [name, id] of Object.entries(CHECKS)) $<HTMLInputElement>(id).checked = quiz.settings[name as CheckSetting];
+  $<HTMLInputElement>("s-points").value = String(quiz.settings.points);
 }
 
-/* Form panel */
+function drawMaking() {
+  const t = words();
+  const unanswered = questions().filter(({ answer }) => answer < 0).length;
+  let warning = "";
+  if (me && (me.google.missingScopes.length || !me.google.connected)) warning = t("quiz.noAccess");
+  else if (me && !me.executorConfigured) warning = t("quiz.notSetUp");
+  else if (unanswered) warning = t("quiz.noAnswers", { count: unanswered });
+  setLine("warn", warning);
 
-function settings(): FormSettings {
-  return {
-    title: $<HTMLInputElement>("s-title").value,
-    description: $<HTMLTextAreaElement>("s-desc").value,
-    points: Number($<HTMLInputElement>("s-points").value),
-    confirm: $<HTMLTextAreaElement>("s-confirm").value,
-    student: $<HTMLInputElement>("s-student").checked,
-    keepLetters: $<HTMLInputElement>("s-letters").checked,
-    headings: $<HTMLInputElement>("s-headings").checked,
-    pages: $<HTMLInputElement>("s-pages").checked,
-    shuffle: $<HTMLInputElement>("s-shuffle").checked,
-  };
-}
+  const control = $<HTMLButtonElement>("make");
+  control.disabled = isMaking || !quiz;
+  control.setAttribute("aria-busy", String(isMaking));
+  control.textContent = t(isMaking ? "quiz.creating" : "quiz.create");
 
-function renderSide() {
-  const qs = questions();
-  const noAns = qs.filter((q) => q.answer < 0).length;
-  const warn = $("warn");
-  let text = "";
-  if (me && (me.google.missingScopes.length || !me.google.connected)) text = "Google Forms access is missing. Sign out and sign in again";
-  else if (me && !me.executorConfigured) text = "Form making isn't set up on the server yet";
-  else if (noAns) text = plural(noAns, "question has", "questions have") + " no answer and will score 0";
-  warn.textContent = text;
-  warn.hidden = !text;
-  const make = $<HTMLButtonElement>("make");
-  make.disabled = state.making || !qs.length;
-  make.textContent = state.making ? "Creating…" : "Create Google Form";
-}
-
-function renderAll() {
-  renderMeta();
-  renderList();
-  renderSide();
-}
-
-function makeStatus(text: string | null) {
-  const s = $("make-status");
-  s.textContent = text || "";
-  s.hidden = !text;
-  s.classList.toggle("error", !!text);
-}
-
-function showMade(f: MadeForm) {
-  const box = $("made");
-  box.textContent = "";
-  const head = el("div", "made-head");
-  head.insertAdjacentHTML("beforeend", ICON.tick);
-  head.append(el("span", undefined, "Google Form created"));
-  box.append(head, linkRow("Edit", f.editUrl), linkRow("Students", f.studentUrl || f.publishedUrl));
-  box.hidden = false;
+  $("made").hidden = !made;
+  if (made) show($("made"), box("made-head", tick(true), el("span", undefined, t("quiz.created"))), linkRow(t("action.edit"), made.editUrl), linkRow(t("quiz.linkStudents"), made.studentUrl ?? made.publishedUrl));
 }
 
 async function make() {
-  if (!state.model || state.making) return;
-  state.making = true;
-  makeStatus(null);
-  $("made").hidden = true;
-  renderSide();
+  if (!quiz || isMaking) return;
+  isMaking = true;
+  made = null;
+  setLine("make-status", "");
+  drawMaking();
   try {
-    const r = await api<{ form: MadeForm }>("POST", "/api/forms", { payload: buildPayload(state.model, settings()), source: "app" });
-    showMade(r.form);
-    toast("Google Form created");
-  } catch (e) {
-    const err = e as ApiError;
-    const invalid = (err.details as { errors?: string[] } | undefined)?.errors;
-    makeStatus(invalid?.length ? invalid[0]! : err.message);
+    const { form } = await api<{ form: MadeForm }>("POST", "/api/forms", { payload: buildPayload(quiz.model, quiz.settings), source: "app" });
+    made = form;
+    drafts.delete(DRAFT);
+    toast(words()("quiz.created"), "done");
+  } catch (error) {
+    const invalid = error instanceof ApiError ? (error.details as { errors?: string[] } | undefined)?.errors?.[0] : undefined;
+    // The form may have been made before the connection dropped. Trying again would make a second one.
+    const isUnknown = error instanceof ApiError && error.status === 0;
+    setLine("make-status", isUnknown ? words()("quiz.maybeMade") : (invalid ?? errorText(error)));
   } finally {
-    state.making = false;
-    renderSide();
+    isMaking = false;
+    drawMaking();
   }
 }
 
-/* Optional: answer suggestions from a configured provider (off until the server has one) */
-
+/** Fills missing answers from the configured provider. Off until the server has one. */
 async function suggest() {
-  if (!state.model) return;
-  const b = $<HTMLButtonElement>("suggest");
-  b.disabled = true;
-  b.textContent = "Suggesting…";
-  try {
-    const items = questions()
-      .map((q, i) => ({ q, i }))
-      .filter(({ q }) => q.answer < 0);
-    const r = await api<{ answers: { index: number; answer: number }[] }>("POST", "/api/answers/suggest", {
-      questions: items.map(({ q, i }) => ({ index: i, question: q.q, options: q.options.map((o) => o.text), word: q.word || undefined })),
-    });
-    const qs = questions();
-    for (const a of r.answers) {
-      const q = qs[a.index];
-      if (q && q.answer < 0 && a.answer >= 0 && a.answer < q.options.length) {
-        q.answer = a.answer;
-        q.flags = q.flags.filter((f) => f.t !== "noanswer");
-      }
-    }
-    renderAll();
-  } catch (e) {
-    toast((e as Error).message);
-  } finally {
-    b.disabled = false;
-    b.textContent = "Suggest answers";
+  const all = questions();
+  const missing = all.flatMap((question, index) => (question.answer < 0 ? [{ index, question: question.q, options: question.options.map(({ text }) => text), word: question.word || undefined }] : []));
+  const { answers } = await api<{ answers: { index: number; answer: number }[] }>("POST", "/api/answers/suggest", { questions: missing });
+  for (const { index, answer } of answers) {
+    const question = all[index];
+    if (!question || question.answer >= 0 || !question.options[answer]) continue;
+    question.answer = answer;
+    question.flags = question.flags.filter((flag) => flag.t !== "noanswer");
   }
+  keepDraft();
+  draw();
 }
 
-/* Wiring */
+function draw() {
+  const t = words();
+  if (quiz) $("file-name").textContent = quiz.isExample ? t("quiz.exampleName") : (quiz.fileName ?? t("quiz.pastedName"));
+  $("example-tag").hidden = !quiz?.isExample;
+  drawCounts();
+  drawList();
+  drawMaking();
+}
 
-$("pick").onclick = () => $("file").click();
-$<HTMLInputElement>("file").onchange = function () {
-  const f = (this as HTMLInputElement).files?.[0];
-  if (f) readFile(f);
-  (this as HTMLInputElement).value = "";
+/* Controls that are always on the page */
+
+const file = $<HTMLInputElement>("file");
+const pasted = $<HTMLTextAreaElement>("paste-text");
+$("pick").onclick = () => file.click();
+file.onchange = () => {
+  const chosen = file.files?.[0];
+  if (chosen) void readFile(chosen);
+  file.value = "";
 };
 $("replace").onclick = () => showStart(true);
 $("back").onclick = () => showStart(false);
-$("example").onclick = () => loadModel(parseText(EXAMPLE_PAPER), EXAMPLE_NAME, true);
+$("example").onclick = () => open(parseText(EXAMPLE_PAPER), { fileName: EXAMPLE_NAME, isExample: true });
 $("paste-open").onclick = () => {
   $("paste").hidden = false;
-  $<HTMLTextAreaElement>("paste-text").focus();
+  pasted.focus();
 };
 $("paste-cancel").onclick = () => ($("paste").hidden = true);
-$("paste-go").onclick = () => {
-  const t = $<HTMLTextAreaElement>("paste-text").value;
-  if (!t.trim()) return setStatus("Paste the paper text first");
-  loadModel(parseText(t), "Pasted text", false);
-};
-const drop = $("drop");
-for (const ev of ["dragenter", "dragover"]) drop.addEventListener(ev, (e) => (e.preventDefault(), drop.classList.add("over")));
-for (const ev of ["dragleave", "drop"]) drop.addEventListener(ev, (e) => (e.preventDefault(), drop.classList.remove("over")));
-document.addEventListener("dragover", (e) => e.preventDefault());
-document.addEventListener("drop", (e) => {
-  e.preventDefault();
-  const f = (e as DragEvent).dataTransfer?.files[0];
-  if (f) readFile(f);
-});
-$("tab-all").onclick = () => ((state.filter = "all"), renderAll());
-$("tab-flag").onclick = () => ((state.filter = "flag"), renderAll());
+$("paste-go").onclick = () => (pasted.value.trim() ? open(parseText(pasted.value), { fileName: null }) : setLine("status", words()("quiz.error.empty")));
 $("make").onclick = make;
-$("suggest").onclick = suggest;
-for (const id of ["s-points"]) $(id).addEventListener("input", renderMeta);
+$("suggest").onclick = () => void run($<HTMLButtonElement>("suggest"), suggest);
+$("form-settings").oninput = () => {
+  if (!quiz) return;
+  quiz.settings = readSettings();
+  keepDraft();
+  drawCounts();
+};
 
-initShell()
-  .then((m) => {
-    me = m;
-    renderAll();
-  })
-  .catch(() => {});
+const drop = $("drop");
+document.addEventListener("dragover", (event) => {
+  event.preventDefault();
+  drop.classList.toggle("over", drop.contains(event.target as Node));
+});
+document.addEventListener("dragleave", () => drop.classList.remove("over"));
+document.addEventListener("drop", (event) => {
+  event.preventDefault();
+  drop.classList.remove("over");
+  const dropped = event.dataTransfer?.files[0];
+  if (dropped) void readFile(dropped);
+});
+
+fillSettings();
+if (quiz) showStart(false);
+startLanguage(draw);
+startShell().then(
+  (found) => {
+    me = found;
+    drawCounts();
+    drawMaking();
+  },
+  (error) => toast(errorText(error)),
+);

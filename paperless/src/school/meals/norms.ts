@@ -31,6 +31,8 @@ export interface MealNorms {
   /** Date the quantities came into force, printed on the registers. */
   effectiveFrom: string;
   dishes: Dish[];
+  /** Grams per plate of each item, kept for the items no dish uses yet. Missing ones are the standard amounts. */
+  allowance?: ByClassGroup<Quantities>;
   weekPlans: WeekPlan[];
   /** For each week of the month, the index of the plan it follows. */
   weekOrder: number[];

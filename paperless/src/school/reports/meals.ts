@@ -63,7 +63,7 @@ const numberedNames = (names: string[]) => names.map((name, i) => `${i + 1}) ${n
 
 export const mealRegister = groupReport("report.mealRegister", async ({ context, group, account, figures }) => {
   const { t, language } = context;
-  const allowance = (item: FoodItem) => Math.max(...account.norms.dishes.map((dish) => dish.gramsPerChild[group][item] ?? 0)) || (STANDARD_ALLOWANCE[group][item] ?? 0);
+  const allowance = (item: FoodItem) => Math.max(...account.norms.dishes.map((dish) => dish.gramsPerChild[group][item] ?? 0)) || (account.norms.allowance?.[group][item] ?? STANDARD_ALLOWANCE[group][item] ?? 0);
   const stockRow = (label: string, totals: ItemTotals, isTotal = false): ReportRow => ({ cells: ["", "", "", "", label, ...itemCells(totals), null], isTotal });
   return {
     landscape: true,
