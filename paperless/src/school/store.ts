@@ -125,6 +125,38 @@ export class SchoolRecords {
     private readonly removed = new Set<string>(),
   ) {}
 
+  /**
+   * Runs several queries as one, so a page waits for a single trip to the database on a single connection.
+   * Rows come back as JSON: read dates as text.
+   */
+  private async together<T extends Record<string, unknown[]>>(queries: { [Name in keyof T]: SQL.Query<any> }): Promise<T> {
+    const parts = Object.entries(queries).map(([name, query]) => this.sql`SELECT ${name}::text AS name, coalesce(json_agg(part), '[]') AS rows FROM (${query}) part`);
+    const answers = await parts.reduce((all, part) => this.sql`${all} UNION ALL ${part}`);
+    return Object.fromEntries(answers.map(({ name, rows }: { name: string; rows: unknown[] }) => [name, rows])) as T;
+  }
+
+  /** Everything the school pages start from. */
+  async overview(): Promise<{ school: School; classes: ClassRecord[]; staff: StaffRecord[]; users: string[] }> {
+    const { school, classes, staff, users } = await this.together<{ school: School[]; classes: ClassRecord[]; staff: StaffRecord[]; users: { email: string }[] }>({
+      school: this.schoolQuery(),
+      classes: this.classesQuery(),
+      staff: this.staffQuery(),
+      users: this.usersQuery(),
+    });
+    return { school: school[0]!, classes, staff, users: users.map(({ email }) => email) };
+  }
+
+  /** What the attendance of a period is worked out from. */
+  async attendanceBook(from: string, to: string): Promise<{ classes: ClassRecord[]; records: AttendanceRecord[]; changes: DayChange[]; firstRecordDate: string | null }> {
+    const { first, ...book } = await this.together<{ classes: ClassRecord[]; records: AttendanceRecord[]; changes: DayChange[]; first: { date: string | null }[] }>({
+      classes: this.classesQuery(),
+      records: this.attendanceQuery(from, to),
+      changes: this.dayChangesQuery(from, to),
+      first: this.firstAttendanceQuery(),
+    });
+    return { ...book, firstRecordDate: first[0]!.date };
+  }
+
   async log(subject: AuditSubject, before: unknown, after: unknown) {
     await this.sql`
       INSERT INTO school_audit_log (school_id, user_id, user_email, subject, before, after)
@@ -140,8 +172,11 @@ export class SchoolRecords {
 
   // Profile and people
 
+  private schoolQuery() {
+    return this.sql`SELECT id, name, profile, facilities FROM schools WHERE id = ${this.schoolId}`;
+  }
   async school(): Promise<School> {
-    const [row] = await this.sql`SELECT id, name, profile, facilities FROM schools WHERE id = ${this.schoolId}`;
+    const [row] = await this.schoolQuery();
     return row as School;
   }
 
@@ -153,8 +188,11 @@ export class SchoolRecords {
     await this.log("school", before, input);
   }
 
+  private usersQuery() {
+    return this.sql`SELECT email FROM school_users WHERE school_id = ${this.schoolId} ORDER BY created_at, email`;
+  }
   async users(): Promise<string[]> {
-    const rows = await this.sql`SELECT email FROM school_users WHERE school_id = ${this.schoolId} ORDER BY created_at, email`;
+    const rows = await this.usersQuery();
     return rows.map((row: { email: string }) => row.email);
   }
 
@@ -174,10 +212,13 @@ export class SchoolRecords {
 
   // Staff
 
-  async staff(): Promise<StaffRecord[]> {
-    return [...(await this.sql`
+  private staffQuery() {
+    return this.sql`
       SELECT id, name, role, designation, responsibilities, subjects, phone FROM school_staff WHERE school_id = ${this.schoolId}
-      ORDER BY array_position(ARRAY['headmaster', 'teacher', 'other', 'cook'], role), created_at, id`)] as StaffRecord[];
+      ORDER BY array_position(ARRAY['headmaster', 'teacher', 'other', 'cook'], role), created_at, id`;
+  }
+  async staff(): Promise<StaffRecord[]> {
+    return [...(await this.staffQuery())] as StaffRecord[];
   }
 
   async addStaff(member: StaffMember, id: string) {
@@ -206,10 +247,13 @@ export class SchoolRecords {
 
   // Classes
 
-  async classes(): Promise<ClassRecord[]> {
-    return [...(await this.sql`
+  private classesQuery() {
+    return this.sql`
       SELECT id, grade::int, section, enrolled, teacher_id AS "teacherId", closed_on::text AS "closedOn" FROM school_classes
-      WHERE school_id = ${this.schoolId} ORDER BY grade, lower(section), created_at`)] as ClassRecord[];
+      WHERE school_id = ${this.schoolId} ORDER BY grade, lower(section), created_at`;
+  }
+  async classes(): Promise<ClassRecord[]> {
+    return [...(await this.classesQuery())] as ClassRecord[];
   }
 
   async addClass(input: ClassInput, id: string) {
@@ -255,15 +299,20 @@ export class SchoolRecords {
 
   // Attendance
 
-  async attendance(from: string, to: string): Promise<AttendanceRecord[]> {
-    return [...(await this.sql`
+  private attendanceQuery(from: string, to: string) {
+    return this.sql`
       SELECT class_id AS "classId", date::text, enrolled, present, absent FROM class_attendance
-      WHERE school_id = ${this.schoolId} AND date BETWEEN ${from}::date AND ${to}::date`)] as AttendanceRecord[];
+      WHERE school_id = ${this.schoolId} AND date BETWEEN ${from}::date AND ${to}::date`;
+  }
+  async attendance(from: string, to: string): Promise<AttendanceRecord[]> {
+    return [...(await this.attendanceQuery(from, to))] as AttendanceRecord[];
   }
 
+  private firstAttendanceQuery() {
+    return this.sql`SELECT min(date)::text AS date FROM class_attendance WHERE school_id = ${this.schoolId}`;
+  }
   async firstAttendanceDate(): Promise<string | null> {
-    const [row] = await this.sql`SELECT min(date)::text AS first FROM class_attendance WHERE school_id = ${this.schoolId}`;
-    return row.first;
+    return (await this.firstAttendanceQuery())[0].date;
   }
 
   /** One statement saves, clears and logs every class, so the school is locked for one trip however many there are. */
@@ -288,9 +337,12 @@ export class SchoolRecords {
 
   // Menu, holidays and meal stock
 
+  private dayChangesQuery(from: string, to: string) {
+    return this.sql`
+      SELECT date::text, dish FROM school_days WHERE school_id = ${this.schoolId} AND date BETWEEN ${from}::date AND ${to}::date`;
+  }
   async dayChanges(from: string, to: string): Promise<DayChange[]> {
-    return [...(await this.sql`
-      SELECT date::text, dish FROM school_days WHERE school_id = ${this.schoolId} AND date BETWEEN ${from}::date AND ${to}::date`)] as DayChange[];
+    return [...(await this.dayChangesQuery(from, to))] as DayChange[];
   }
 
   /** undefined goes back to the plan. */

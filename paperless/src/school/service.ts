@@ -27,10 +27,8 @@ export interface AttendanceView {
   days: DaySummary[];
 }
 export async function loadAttendance(school: SchoolRecords, from: string, to: string): Promise<AttendanceView> {
-  const classes = await school.classes();
-  const records = await school.attendance(from, to);
-  const isHoliday = holidayRule(await school.dayChanges(from, to));
-  const firstRecordDate = await school.firstAttendanceDate();
+  const { classes, records, changes, firstRecordDate } = await school.attendanceBook(from, to);
+  const isHoliday = holidayRule(changes);
   return { classes, records, days: summariseDays({ classes, records, dates: datesBetween(from, to), isHoliday, firstRecordDate, today: today() }) };
 }
 
