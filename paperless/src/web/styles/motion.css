@@ -1,0 +1,24 @@
+/* Every animation in the app. Lengths come from the motion tokens, which are zero when less motion is asked for. */
+@keyframes spin { to { rotate: 1turn; } }
+@keyframes shimmer { to { background-position: -150% 0; } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes sheet-in { from { transform: translateY(100%); } }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+@keyframes draw-check { from { stroke-dashoffset: 20; } }
+@keyframes from-side { from { opacity: 0; transform: translateX(var(--enter-from, 0)); } }
+@keyframes flash { from { background: var(--surface-accent); } }
+
+/* Another section fades up; another day or month comes from its own side. */
+.enter { animation: rise var(--motion-base) var(--ease); }
+.enter-next { --enter-from: 16px; animation: from-side var(--motion-base) var(--ease); }
+.enter-back { --enter-from: -16px; animation: from-side var(--motion-base) var(--ease); }
+/* A worked-out figure that has just changed */
+.flash { border-radius: 4px; animation: flash calc(var(--motion-slow) * 2) var(--ease); }
+/* Accordions, where the browser can animate to an unknown height */
+details.setting::details-content, details.more::details-content { height: 0; overflow: clip; transition: height var(--motion-base) var(--ease), content-visibility var(--motion-base) allow-discrete; }
+details.setting[open]::details-content, details.more[open]::details-content { height: auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

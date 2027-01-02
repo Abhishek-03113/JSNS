@@ -129,8 +129,8 @@ describe("sign-in gate", () => {
     const home = await call("GET", "/", { cookie });
     expect(home.status).toBe(200);
     expect(await home.text()).toContain("New quiz");
-    expect(await (await call("GET", "/forms", { cookie })).text()).toContain('<h1 class="page-title">Forms</h1>');
-    expect(await (await call("GET", "/connectors", { cookie })).text()).toContain('<h1 class="page-title">Connectors</h1>');
+    expect(await (await call("GET", "/forms", { cookie })).text()).toContain('>Forms</h1>');
+    expect(await (await call("GET", "/connectors", { cookie })).text()).toContain('>Connectors</h1>');
     for (const js of ["builder.js", "forms.js", "connectors.js"]) {
       const r = await call("GET", "/assets/" + js);
       expect(r.status).toBe(200);
