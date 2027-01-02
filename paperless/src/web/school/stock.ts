@@ -156,7 +156,7 @@ function groupStock(page: SchoolPage, account: MealView["account"], group: Class
     { label: t("stock.lastMonth"), isFill: isOpeningFilled, cell: (item) => (isOpeningFilled ? box("opening", item) : kilograms(figures.opening[item])) },
     ...(["received", "purchased", "spoiled"] as const).map((kind) => ({ label: t(LABELS[kind]), isFill: true, cell: (item: FoodItem) => box(kind, item) })),
     { label: t("stock.cooked"), isNumber: true, cell: (item) => kilograms(figures.used[item]) },
-    { label: t("meals.closing"), isNumber: true, cell: (item) => balances.get(item)! },
+    { label: t("stock.newBalance"), isNumber: true, cell: (item) => balances.get(item)! },
     { label: t("meals.requested"), isFill: true, cell: (item) => box("requested", item) },
   ];
   const sheet = table(layout, FOOD_ITEMS.map((item) => ({ cells: layout.map(({ cell }) => cell(item)) })));
