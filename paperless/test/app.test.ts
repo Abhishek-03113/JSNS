@@ -666,6 +666,22 @@ describe("Android Google sign-in", () => {
     expect((await call("POST", "/mcp", { token, body: {} })).status).toBe(401);
   });
 
+  test("the Android WebView uses the web pages, CSRF protection and mobile permissions", async () => {
+    const { token } = await signInMobile();
+    const cookie = "__Host-paperless_mobile=" + token;
+    for (const path of ["/school", "/school/stock", "/forms", "/"]) {
+      expect((await call("GET", path, { cookie })).status).toBe(200);
+    }
+    expect(await (await call("GET", "/api/me", { cookie })).json()).toMatchObject({ via: "mobile" });
+    expect((await call("POST", "/api/tokens", { cookie, body: {} })).status).toBe(403);
+    expect((await call("POST", "/auth/logout", { cookie, headers: { origin: "https://other.example" } })).status).toBe(403);
+    expect((await call("GET", "/api/schools", { cookie })).status).toBe(200);
+    const logout = await call("POST", "/auth/logout", { cookie });
+    expect(logout.status).toBe(204);
+    expect(logout.headers.get("set-cookie")).toContain("__Host-paperless_mobile=;");
+    expect((await call("GET", "/api/me", { token })).status).toBe(401);
+  });
+
   test("mobile logout revokes only that device", async () => {
     const { token } = await signInMobile();
     const other = await signInMobile();

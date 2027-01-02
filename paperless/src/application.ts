@@ -16,6 +16,7 @@ import { SchoolStore } from "./school/store.ts";
 import { buildScript, questionCount, unansweredCount, validatePayload, type FormPayload } from "./mcq/script.ts";
 
 const SESSION_COOKIE = "fb_session";
+const MOBILE_COOKIE = "__Host-paperless_mobile";
 // A web session is 43 base64url characters and may start with the same prefix.
 const isMobileSession = (token: string) => /^fbm_[A-Za-z0-9_-]{43}$/.test(token);
 const MAX_SCRIPT = 400_000;
@@ -156,11 +157,11 @@ function buildRouter() {
 
   // Pages: the dashboard sits behind Google sign-in
   // Pages: "/" is sign-in when signed out and the builder when signed in.
-  const signedIn = (ctx: Ctx) => ctx.auth?.via === "session";
+  const signedIn = (ctx: Ctx) => ctx.auth?.via === "session" || ctx.auth?.via === "mobile";
   r.on("GET", "/", (_req, _p, ctx) => file(signedIn(ctx) ? "builder.html" : "login.html")(_req));
   r.on("GET", "/login", (_req, _p, ctx) => (signedIn(ctx) ? redirect("/") : file("login.html")(_req)));
   r.on("GET", "/forms", (_req, _p, ctx) => (signedIn(ctx) ? file("forms.html")(_req) : redirect("/login?return_to=/forms")));
-  r.on("GET", "/connectors", (_req, _p, ctx) => (signedIn(ctx) ? file("connectors.html")(_req) : redirect("/login?return_to=/connectors")));
+  r.on("GET", "/connectors", (_req, _p, ctx) => (ctx.auth?.via === "session" ? file("connectors.html")(_req) : redirect("/login?return_to=/connectors")));
   // The section after /school/ is read by the page's own script.
   for (const path of ["/school", "/school/:section"]) r.on("GET", path, (req, _p, ctx) => (signedIn(ctx) ? file("school.html")(req) : redirect("/login?return_to=" + encodeURIComponent(new URL(req.url).pathname))));
   for (const name of ["styles.css", "favicon.svg", "login.js", "builder.js", "forms.js", "connectors.js", "school.js"]) r.on("GET", "/assets/" + name, file(name));
@@ -240,7 +241,7 @@ function buildRouter() {
     if (ctx.sessionToken) await ctx.store.deleteSession(ctx.sessionToken);
     return new Response(null, {
       status: 204,
-      headers: { "set-cookie": cookie(SESSION_COOKIE, "", { secure: ctx.cfg.baseUrl.startsWith("https:"), maxAge: 0 }) },
+      headers: { "set-cookie": cookie(ctx.auth?.via === "mobile" ? MOBILE_COOKIE : SESSION_COOKIE, "", { secure: ctx.cfg.baseUrl.startsWith("https:"), maxAge: 0 }) },
     });
   });
 
@@ -509,12 +510,16 @@ export async function createApp(cfg: Config, deps: { store?: Store } = {}): Prom
       } else if (isProtocolPath(path)) {
         // No cookies here: these are called by OAuth/MCP clients, not the browser session.
       } else {
-        sessionToken = parseCookies(req)[SESSION_COOKIE] || null;
-        if (sessionToken && isMobileSession(sessionToken)) sessionToken = null;
+        const cookies = parseCookies(req);
+        // The native shell installs a host-only session cookie. It shares the web UI and
+        // CSRF checks, but must never acquire browser-only or connector privileges.
+        const mobile = isMobileSession(cookies[MOBILE_COOKIE] || "");
+        sessionToken = mobile ? cookies[MOBILE_COOKIE]! : cookies[SESSION_COOKIE] || null;
+        if (!mobile && sessionToken && isMobileSession(sessionToken)) sessionToken = null;
         // Static files never need to know who is asking: skip the session lookup (a database trip).
         const needsUser = !path.startsWith("/assets/") && path !== "/healthz";
         const user = sessionToken && needsUser ? await store.userForSession(sessionToken) : null;
-        if (user) auth = { user, via: "session" };
+        if (user) auth = { user, via: mobile ? "mobile" : "session" };
         // Cookie-authenticated writes must come from this site (CSRF guard).
         if (!["GET", "HEAD"].includes(req.method)) {
           const origin = req.headers.get("origin");

@@ -5,15 +5,13 @@
   "scripts": {
     "android": "react-native run-android",
     "start": "react-native start",
-    "test": "node --experimental-strip-types --test test/*.test.mjs quiz/*.test.mjs",
+    "test": "node --experimental-strip-types --test test/*.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@xmldom/xmldom": "^0.9.12",
-    "base64-js": "^1.5.1",
-    "fflate": "^0.8.4",
     "react": "18.3.1",
-    "react-native": "0.76.9"
+    "react-native": "0.76.9",
+    "react-native-webview": "^13.16.0"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",
@@ -25,9 +23,7 @@
     "@react-native/metro-config": "0.76.9",
     "@react-native/typescript-config": "0.76.9",
     "@types/react": "^18.2.6",
-    "@types/react-test-renderer": "^18.0.0",
     "prettier": "2.8.8",
-    "react-test-renderer": "18.3.1",
     "typescript": "5.9.3"
   },
   "engines": {

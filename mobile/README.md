@@ -1,17 +1,14 @@
 # Paperless for Android
 
-This React Native client shares the Paperless quiz parser, payload validator and report formatting code. Keep the sibling `paperless` directory when building. It uses the school's deployed Paperless API over HTTPS.
+The React Native shell opens the deployed Paperless frontend in Android System WebView. The signed-in screens use the same HTML, CSS, fonts, icons, navigation and JavaScript as the website. After deploying a frontend change, the phone gets it on the next page load.
+
+The sign-in and offline quiz screens use the same generated assets from `paperless/src/web`. Run `bun run embed` in `paperless/` after editing those sources, then rebuild the APK to update the bundled pages. No separate mobile theme is needed.
 
 ## Try it
 
-Install the test APK on Android 7.0 or newer. **Try the quiz builder offline** opens the editor without an account. Choose the sample paper, paste text or open a UTF-8 TXT or DOCX file. Check flagged answers and quiz settings. The offline preview keeps work in memory only. Sign in before importing a paper you want to publish.
+Use an Android phone with current Android System WebView and Google Play services. **Try a quiz offline** opens the builder without an account. Choose **See an example**, paste text or pick a paper. This preview keeps work in memory only. Sign in before importing a paper you want to publish.
 
-To work online, enter the Paperless site origin (e.g. `https://school.example.org`) and tap **Sign in with Google**. Use a device with current Google Play services.
-
-- **School** manages schools, attendance, classes, staff, access, facilities, daily dishes, holidays and stock. View activity and save English or Marathi reports as PDF or XLSX with the system file picker.
-- **New quiz** prepares papers, reviews answers and creates a Google Form.
-- **My forms** lists results, refreshes response counts, retries failures, shares student links and opens Google Forms for editing.
-- **Account** opens the web school dashboard and signs out. Use the web dashboard for advanced meal norms, menu planning and connector administration.
+Enter the HTTPS site origin (e.g. `https://school.example.org`) and tap **Continue with Google**. Google account selection and consent run through native Google Play services. Android handles document selection, downloads, the back button and opening external links.
 
 ## Deploy and configure Google
 
@@ -20,7 +17,7 @@ To work online, enter the Paperless site origin (e.g. `https://school.example.or
 3. Keep the existing Forms and Apps Script scopes. For a project in testing, add testers to **Audience → Test users** and check the server email allowlist. Confirm the server returns its public web client ID and scopes at `GET /auth/mobile/config`. No Android client secret or Firebase configuration is required.
 4. Verify sign-in, open a school, then sign out. Confirm the session is revoked. Test APKs use a development certificate and are unsuitable for store distribution.
 
-The Android Google Identity Services authorization client obtains a one-time server code. The server exchanges it with Google, checks verified email, access policy and required scopes, and returns an opaque mobile session. The database stores only its hash and rejects it after one hour. Mobile sessions cannot create API tokens, act as browser cookies or authorize MCP clients. The phone encrypts its session with Android Keystore. Sign-out clears it locally and requests revocation on the server. If offline, the server's expiry still applies. Save work before the hour ends.
+The Android Google Identity Services authorization client obtains a one-time server code. The server exchanges it with Google, checks verified email, access policy and required scopes, and returns an opaque mobile session. The database stores only its hash and rejects it after one hour. The app attaches the session using a separate host-only Secure, HttpOnly, SameSite=Strict cookie. The web app checks same-origin writes. Mobile sessions cannot create API tokens or authorize MCP clients. The phone encrypts its session with Android Keystore. Signing out through Account revokes the session and clears the cookie. Save work before the hour ends.
 
 ## Build and test
 

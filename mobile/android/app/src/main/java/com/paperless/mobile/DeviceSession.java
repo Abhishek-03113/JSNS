@@ -34,6 +34,17 @@ public final class DeviceSession extends ReactContextBaseJavaModule {
         return gen.generateKey();
     }
 
+    // The web frontend uses same-origin requests. Never expose the credential to page scripts.
+    @ReactMethod public void attach(String origin, String token, Promise result) {
+        UiThreadUtil.runOnUiThread(() -> {
+            String cookie = "__Host-paperless_mobile=" + token + "; Path=/; HttpOnly; Secure; SameSite=Strict";
+            android.webkit.CookieManager.getInstance().setCookie(origin, cookie, accepted -> {
+                if (accepted) result.resolve(null);
+                else result.reject("cookie", "Could not start the session. Update Android System WebView.");
+            });
+        });
+    }
+
     @ReactMethod public void save(String value, Promise result) {
         try {
             SharedPreferences.Editor edit = prefs.edit().clear();

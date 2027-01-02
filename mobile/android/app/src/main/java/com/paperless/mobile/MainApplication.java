@@ -3,7 +3,6 @@ package com.paperless.mobile;
 import android.app.Application;
 import com.facebook.react.*;
 import com.facebook.react.bridge.*;
-import com.facebook.react.shell.MainReactPackage;
 import com.facebook.react.soloader.OpenSourceMergedSoMapping;
 import com.facebook.react.uimanager.ViewManager;
 import com.facebook.soloader.SoLoader;
@@ -14,14 +13,16 @@ public final class MainApplication extends Application implements ReactApplicati
         @Override public boolean getUseDeveloperSupport() { return BuildConfig.DEBUG; }
         @Override protected String getJSMainModuleName() { return "index"; }
         @Override protected List<ReactPackage> getPackages() {
-            return Arrays.asList(new MainReactPackage(), new ReactPackage() {
+            List<ReactPackage> packages = new PackageList(this).getPackages();
+            packages.add(new ReactPackage() {
                 @Override public List<NativeModule> createNativeModules(ReactApplicationContext context) {
-                    return Arrays.asList(new DeviceSession(context), new PaperFile(context), new GoogleAccess(context));
+                    return Arrays.asList(new DeviceSession(context), new GoogleAccess(context));
                 }
                 @Override public List<ViewManager> createViewManagers(ReactApplicationContext context) {
                     return Collections.emptyList();
                 }
             });
+            return packages;
         }
     };
 

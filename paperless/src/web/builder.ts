@@ -289,7 +289,7 @@ document.addEventListener("drop", (event) => {
 });
 
 startLanguage(draw);
-startShell().then(
+if (!document.body.hasAttribute("data-preview")) startShell().then(
   (found) => {
     me = found;
     // A paper opened before this was known has nowhere to be kept until now.
