@@ -103,11 +103,12 @@ and reading its key from an environment variable. Nothing else has to change.
 `apps-script/` is a small **executor** project (`createMcqQuiz(payload)`, `getFormStats(formIds)`,
 `ping()`), deployed once as an *API Executable* with access "Anyone". The API calls it through the
 Apps Script API (`scripts.run`) with the user's own OAuth token, so each form is created and owned by
-that user. The full standalone script (same text the artifact shows) is stored per form, and
-`POST /api/forms/:id/script-project` can save it as an Apps Script project in the user's Drive.
+that user. Nothing but the form is left in their Drive. The full standalone script (same text the artifact
+shows) is stored per form.
 
-Scopes requested at sign-in: `openid email profile`, `forms`, `script.projects`,
-`script.deployments`. Sign-in is refused if the Forms scope is not granted.
+Scopes requested at sign-in: `openid email profile` and `forms`. Sign-in is refused if the Forms scope is not
+granted. `scripts.run` needs the scopes the executor itself uses, listed in `apps-script/appsscript.json`, and no
+Apps Script scope. If the executor ever uses a new Google service, add its scope to `src/config.ts` as well.
 
 ## Setup
 
@@ -140,20 +141,21 @@ bun run start           # or: bun run dev
 
 Open `BASE_URL`, sign in with Google.
 
-### 4. Deploy the executor (once)
+### 4. Publish the executor (once, by hand)
 
-```bash
-bun run setup:executor --email you@gmail.com
-```
+Do this signed in to Google as whoever runs the app. Teachers never do.
 
-This pushes `apps-script/` to a new Apps Script project in your Drive and creates an API
-Executable deployment. Then:
+1. Create a project at <https://script.google.com> and replace its code with `apps-script/Code.gs`.
+2. Project Settings → tick *Show "appsscript.json" manifest file in editor*, then replace that file with
+   `apps-script/appsscript.json`.
+3. Project Settings → *Change project* → enter the Cloud project number from step 1. `scripts.run` only works when
+   the script and the OAuth client share a Cloud project.
+4. Deploy → New deployment → *API Executable*, access *Anyone*.
+5. Put its deployment ID in `APPS_SCRIPT_EXECUTOR_ID` and restart.
+6. While signed in to the app, open `/api/executor/ping`. It should return your email.
 
-1. Open the printed editor link → Project Settings → *Change project* → enter the Cloud project
-   number from step 1. (`scripts.run` only works when the script and the OAuth client share a
-   Cloud project; Google has no API for this step.)
-2. Put the printed deployment ID in `APPS_SCRIPT_EXECUTOR_ID` and restart.
-3. While signed in, open `/api/executor/ping`. It should return your email.
+After changing anything in `apps-script/`, paste it in again, then Deploy → Manage deployments → edit the existing
+deployment → New version. The deployment ID stays the same, so the server needs no change.
 
 ## Claude connector (MCP)
 
@@ -202,7 +204,6 @@ token; cookies are never accepted cross-origin.
 | `GET` | `/api/forms/:id` | One form, including its payload and script |
 | `GET` | `/api/forms/:id/script` | The standalone Apps Script as text |
 | `POST` | `/api/forms/:id/retry` | Re-run a failed form (`409` if it was already made) |
-| `POST` | `/api/forms/:id/script-project` | Save the script as an Apps Script project in the user's Drive |
 | `POST` | `/api/forms/stats` | Refresh response counts via `getFormStats` |
 | `DELETE` | `/api/forms/:id` | Remove the record (the Google Form stays) |
 | `GET` | `/api/executor/ping` | Runs `ping()` in the executor as you |

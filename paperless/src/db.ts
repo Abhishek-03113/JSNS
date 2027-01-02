@@ -35,7 +35,6 @@ export interface FormRecord {
   edit_url: string | null;
   published_url: string | null;
   short_url: string | null;
-  script_project_id: string | null;
   response_count: number | null;
   accepting_responses: boolean | null;
   stats_updated_at: Date | null;
@@ -364,10 +363,6 @@ export class Store {
     const [row] = await this.sql`
       UPDATE forms SET status = 'failed', error = ${error.slice(0, 2000)}, updated_at = now() WHERE id = ${id} RETURNING *`;
     return row as FormRecord;
-  }
-
-  async setScriptProject(id: string, scriptProjectId: string) {
-    await this.sql`UPDATE forms SET script_project_id = ${scriptProjectId}, updated_at = now() WHERE id = ${id}`;
   }
 
   async updateStats(userId: string, formId: string, s: { responses: number; accepting: boolean }) {

@@ -28,7 +28,6 @@ export function authorizeUrl(cfg: Config, state: string, challenge: string, logi
     response_type: "code",
     scope: GOOGLE_SCOPES.join(" "),
     access_type: "offline",
-    include_granted_scopes: "true",
     // consent every time so Google always returns a refresh token and the full scope screen
     prompt: "consent select_account",
     state,

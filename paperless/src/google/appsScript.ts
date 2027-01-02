@@ -72,7 +72,7 @@ export class AppsScriptClient {
   /** scripts.run on the executor. Runs as the user who owns `token`. */
   async run<T>(token: string, fn: string, parameters: unknown[]): Promise<T> {
     if (!this.cfg.executorScriptId)
-      throw new AppError(503, "executor_not_configured", "APPS_SCRIPT_EXECUTOR_ID is not set. Run `bun run setup:executor` first.");
+      throw new AppError(503, "executor_not_configured", "APPS_SCRIPT_EXECUTOR_ID is not set. Publish the executor script first (see README).");
     const out = await this.call<{ done?: boolean; response?: { result?: T }; error?: GoogleErrorBody["error"] }>(
       token,
       "POST",
@@ -108,47 +108,4 @@ export class AppsScriptClient {
   ping(token: string) {
     return this.run<{ ok: boolean; user: string; at: string }>(token, "ping", []);
   }
-
-  // Apps Script projects (script.projects / script.deployments scopes)
-
-  createProject(token: string, title: string): Promise<{ scriptId: string }> {
-    return this.call(token, "POST", "/v1/projects", { title }, "Creating the Apps Script project");
-  }
-
-  updateContent(token: string, scriptId: string, files: { name: string; type: "SERVER_JS" | "JSON"; source: string }[]) {
-    return this.call(token, "PUT", `/v1/projects/${encodeURIComponent(scriptId)}/content`, { files }, "Uploading the script");
-  }
-
-  createVersion(token: string, scriptId: string, description: string): Promise<{ versionNumber: number }> {
-    return this.call(token, "POST", `/v1/projects/${encodeURIComponent(scriptId)}/versions`, { description }, "Creating a script version");
-  }
-
-  createDeployment(token: string, scriptId: string, versionNumber: number, description: string): Promise<{ deploymentId: string }> {
-    return this.call(
-      token,
-      "POST",
-      `/v1/projects/${encodeURIComponent(scriptId)}/deployments`,
-      { versionNumber, manifestFileName: "appsscript", description },
-      "Deploying the script",
-    );
-  }
-
-  updateDeployment(token: string, scriptId: string, deploymentId: string, versionNumber: number, description: string) {
-    return this.call(
-      token,
-      "PUT",
-      `/v1/projects/${encodeURIComponent(scriptId)}/deployments/${encodeURIComponent(deploymentId)}`,
-      { deploymentConfig: { versionNumber, manifestFileName: "appsscript", description } },
-      "Updating the deployment",
-    );
-  }
 }
-
-export const scriptEditorUrl = (scriptId: string) => `https://script.google.com/d/${scriptId}/edit`;
-
-/** Manifest for a standalone copy of a form's script saved to the user's Drive. */
-export const STANDALONE_MANIFEST = JSON.stringify(
-  { timeZone: "Etc/UTC", runtimeVersion: "V8", exceptionLogging: "STACKDRIVER", oauthScopes: ["https://www.googleapis.com/auth/forms"] },
-  null,
-  2,
-);
