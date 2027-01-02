@@ -6,6 +6,8 @@ export class ApiError extends Error {
     public code: string,
     message: string,
     public details?: unknown,
+    /** How long the server asked us to wait. */
+    public retryAfterMs = 0,
   ) {
     super(message);
   }
@@ -13,6 +15,8 @@ export class ApiError extends Error {
 
 export type Method = "GET" | "POST" | "PUT" | "DELETE";
 const RETRY_AFTER_MS = [500, 1500];
+/** A page kept waiting longer than this had better say what is wrong. */
+const LONGEST_WAIT_MS = 5000;
 const READ_TIMEOUT_MS = 20_000;
 
 export const isAborted = (error: unknown) => error instanceof DOMException && error.name === "AbortError";
@@ -25,7 +29,9 @@ export async function api<T>(method: Method, path: string, body?: unknown, signa
       return await once<T>(method, path, body, signal);
     } catch (error) {
       if (method !== "GET" || !isTemporary(error) || attempt >= RETRY_AFTER_MS.length) throw error;
-      await pause(RETRY_AFTER_MS[attempt]!, signal);
+      const wait = Math.min(Math.max(RETRY_AFTER_MS[attempt]!, (error as ApiError).retryAfterMs), LONGEST_WAIT_MS);
+      // Spread out, so that everyone turned away together doesn't come back together.
+      await pause(wait * (1 + Math.random() / 2), signal);
     }
   }
 }
@@ -53,7 +59,7 @@ async function once<T>(method: Method, path: string, body: unknown, signal?: Abo
   if (response.status === 204) return undefined as T;
   const data = await response.json().catch(() => ({}));
   signal?.throwIfAborted();
-  if (!response.ok) throw new ApiError(response.status, data?.error?.code || "error", data?.error?.message || "", data?.error?.details);
+  if (!response.ok) throw new ApiError(response.status, data?.error?.code || "error", data?.error?.message || "", data?.error?.details, (Number(response.headers.get("retry-after")) || 0) * 1000);
   return data as T;
 }
 
