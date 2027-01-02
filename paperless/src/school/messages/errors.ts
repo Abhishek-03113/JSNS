@@ -32,6 +32,7 @@ export const errors = {
   "error.status_429": ["Too many tries. Wait a minute and try again", "खूप वेळा प्रयत्न झाला. एक मिनिट थांबून पुन्हा प्रयत्न करा"],
   "error.status_500": ["Something went wrong on our side. Try again", "आमच्याकडे अडचण आली. पुन्हा प्रयत्न करा"],
   "error.status_502": ["The server isn't answering. Try again in a minute", "सर्व्हर प्रतिसाद देत नाही. थोड्या वेळाने प्रयत्न करा"],
+  "error.busy": ["The server is busy. Try again in a moment", "सर्व्हरवर सध्या जास्त काम आहे. थोड्या वेळाने पुन्हा प्रयत्न करा"],
   "error.status_503": ["The server isn't answering. Try again in a minute", "सर्व्हर प्रतिसाद देत नाही. थोड्या वेळाने प्रयत्न करा"],
   "error.status_504": ["The server isn't answering. Try again in a minute", "सर्व्हर प्रतिसाद देत नाही. थोड्या वेळाने प्रयत्न करा"],
 } as const satisfies Record<string, readonly [string, string]>;

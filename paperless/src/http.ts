@@ -1,4 +1,4 @@
-import { AppError } from "./errors.ts";
+import { AppError, busyError } from "./errors.ts";
 import { statusMessage } from "./web/errorPage.ts";
 
 export function json(data: unknown, status = 200, headers: HeadersInit = {}): Response {
@@ -21,10 +21,17 @@ export function isDatabaseUnavailable(e: unknown): boolean {
   );
 }
 
+/** A change that waited too long for another one to the same school, or a query stopped for taking too long. */
+export const isDatabaseBusy = (e: unknown) => ["55P03", "57014"].includes(String((e as { errno?: string } | null)?.errno));
+
 /** JSON error for programs (API, MCP, OAuth). Pages use the HTML versions in web/errorPage.ts. */
 export function errorResponse(e: unknown): Response {
+  if (isDatabaseBusy(e)) {
+    console.error("Database busy:", e);
+    return errorResponse(busyError());
+  }
   if (e instanceof AppError) {
-    return json({ error: { code: e.code, message: e.message, ...(e.details ? { details: e.details } : {}) } }, e.status);
+    return json({ error: { code: e.code, message: e.message, ...(e.details ? { details: e.details } : {}) } }, e.status, e.status === 503 ? { "retry-after": "2" } : {});
   }
   if (isDatabaseUnavailable(e)) {
     console.error("Database unavailable:", e);
@@ -81,6 +88,7 @@ export type Handler<C> = (req: Request, params: Record<string, string>, ctx: C) 
 
 interface Route<C> {
   method: string;
+  pattern: string;
   re: RegExp;
   keys: string[];
   handler: Handler<C>;
@@ -100,11 +108,11 @@ export class Router<C> {
         }) +
         "/?$",
     );
-    this.routes.push({ method, re, keys, handler });
+    this.routes.push({ method, pattern, re, keys, handler });
     return this;
   }
 
-  match(method: string, path: string): { handler: Handler<C>; params: Record<string, string> } | { allowed: string[] } | null {
+  match(method: string, path: string): { pattern: string; handler: Handler<C>; params: Record<string, string> } | { allowed: string[] } | null {
     const allowed: string[] = [];
     for (const r of this.routes) {
       const m = r.re.exec(path);
@@ -115,7 +123,7 @@ export class Router<C> {
       }
       const params: Record<string, string> = {};
       r.keys.forEach((k, i) => (params[k] = decodeURIComponent(m[i + 1]!)));
-      return { handler: r.handler, params };
+      return { pattern: r.pattern, handler: r.handler, params };
     }
     return allowed.length ? { allowed } : null;
   }

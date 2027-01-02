@@ -4,7 +4,7 @@ import { GOOGLE_SCOPES } from "./config.ts";
 import { pkceChallenge, randomToken, Sealer } from "./crypto.ts";
 import { Store, type ApiToken, type FormRecord, type FormStatus, type User } from "./db.ts";
 import { answerProviderFromEnv, type AnswerProvider } from "./answers.ts";
-import { AppError } from "./errors.ts";
+import { AppError, busyError } from "./errors.ts";
 import { AppsScriptClient, scriptEditorUrl, STANDALONE_MANIFEST } from "./google/appsScript.ts";
 import { authorizeUrl, exchangeCode, fetchProfile, missingScopes, revoke, TokenService } from "./google/oauth.ts";
 import { cookie, errorResponse, isDatabaseUnavailable, json, parseCookies, readJson, redirect, Router } from "./http.ts";
@@ -414,6 +414,11 @@ function mcpChallenge(cfg: Config, error = "invalid_token") {
   });
 }
 
+/** Filled in while a request is handled, for its log line. */
+interface Seen {
+  route?: string;
+}
+
 /** Endpoints called by OAuth/MCP clients: bearer or client credentials only, never cookies. */
 const isProtocolPath = (path: string) => path === "/mcp" || path.startsWith("/.well-known/") || ["/oauth/token", "/oauth/register", "/oauth/revoke"].includes(path);
 
@@ -450,7 +455,31 @@ export async function createApp(cfg: Config, deps: { store?: Store } = {}): Prom
     };
   }
 
-  async function handle(req: Request): Promise<Response> {
+  let working = 0;
+  async function answer(req: Request): Promise<Response> {
+    const path = new URL(req.url).pathname;
+    // These come from memory.
+    if (path.startsWith("/assets/")) return handle(req, {});
+    const startedAt = performance.now();
+    const seen: Seen = {};
+    let response: Response;
+    if (working >= cfg.maxRequests) {
+      response = wantsHtml(req) ? pageForError(busyError(), req) : errorResponse(busyError());
+      for (const [name, value] of Object.entries(corsHeaders(req, path))) response.headers.set(name, value);
+    } else {
+      working++;
+      try {
+        response = await handle(req, seen);
+      } finally {
+        working--;
+      }
+    }
+    // The route's pattern, never the address: that can hold ids and email addresses.
+    if (cfg.logRequests) console.log(JSON.stringify({ request: `${req.method} ${seen.route ?? "other"}`, status: response.status, ms: Math.round(performance.now() - startedAt), working }));
+    return response;
+  }
+
+  async function handle(req: Request, seen: Seen): Promise<Response> {
     const path = new URL(req.url).pathname;
     const cors = corsHeaders(req, path);
     if (req.method === "OPTIONS") return new Response(null, { status: cors["access-control-allow-origin"] ? 204 : 403, headers: cors });
@@ -479,7 +508,9 @@ export async function createApp(cfg: Config, deps: { store?: Store } = {}): Prom
         sessionToken = parseCookies(req)[SESSION_COOKIE] || null;
         // Static files never need to know who is asking: skip the session lookup (a database trip).
         const needsUser = !path.startsWith("/assets/") && path !== "/healthz";
-        const user = sessionToken && needsUser ? await store.userForSession(sessionToken) : null;
+        // Reading a school may use a recent answer; everything else asks the database.
+        const isSchoolRead = req.method === "GET" && /^\/api\/schools(\/|$)/.test(path);
+        const user = sessionToken && needsUser ? await (isSchoolRead ? store.recentUserForSession(sessionToken) : store.userForSession(sessionToken)) : null;
         if (user) auth = { user, via: "session" };
         // Cookie-authenticated writes must come from this site (CSRF guard).
         if (!["GET", "HEAD"].includes(req.method)) {
@@ -497,11 +528,12 @@ export async function createApp(cfg: Config, deps: { store?: Store } = {}): Prom
         return wantsHtml(req)
           ? PAGES.notFound()
           : withCors(json({ error: { code: "method_not_allowed", message: "Use " + m.allowed.join(", ") + "." } }, 405, { allow: m.allowed.join(", ") }));
+      seen.route = m.pattern;
       return withCors(await m.handler(req, m.params, { cfg, store, schools, tokens, script, answers, auth, sessionToken }));
     } catch (e) {
       return wantsHtml(req) ? pageForError(e, req) : withCors(errorResponse(e));
     }
   }
 
-  return { fetch: handle, store, close: () => store.close() };
+  return { fetch: answer, store, close: () => store.close() };
 }

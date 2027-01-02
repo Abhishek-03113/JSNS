@@ -49,7 +49,7 @@ totals for classes 1–5, 6–8 and the school, and the mid-day meal (प्र�
 | `src/web/lib/` | Server calls, cached school data, unsaved drafts, the language and the paper reader |
 | `src/web/school/` | One file per school section. `src/web/school.ts` chooses the section from the address |
 | `src/web/quiz/` | Question cards shared by the New quiz and Forms pages |
-| `src/web/styles/` | `tokens.css` first, then one file per area. `bun run embed` joins them |
+| `src/web/styles/` | `index.css` lists them in order: `tokens.css` first, then one file per area |
 
 Rules worth knowing:
 
@@ -71,6 +71,17 @@ produced (`test/fixtures/meal-workbook-figures.json`), so the spreadsheet itself
 
 There are no roles. Whoever adds a school can add other Google accounts to it, and everyone added can see and
 edit that school. Every change is listed under Activity with its old and new values.
+
+Who is signed in and which schools they may open are remembered for up to 30 seconds (`src/recent.ts`), for reading
+school records only. Signing out or losing access takes effect at once on the server instance that handled it and
+within 30 seconds on others. Changes always check the database.
+
+A month's meal account starts from the closing balance of an earlier month, kept in `meal_balances`. Database triggers drop
+the balances from a month on when its attendance, stock, menu or holidays change, whoever changes them. The table can be
+emptied at any time. Raise `BALANCE_VERSION` when the calculation or `DEFAULT_NORMS` changes.
+
+One instance works on 20 requests at a time (`MAX_REQUESTS`) and answers 503 to more; the pages try reading again by
+themselves. On Vercel each request logs its route, status and milliseconds.
 
 ## Answer suggestions (optional, not configured)
 
@@ -231,6 +242,7 @@ is stored with `status: "failed"` and returned in `error.details.form`.
 - Give controls that are redrawn a `key`, so the keyboard stays on them.
 - Dates, months and academic years are chosen with `datePicker`. Don't add native date fields: they look different in every browser and ignore the app's language.
 - Every word goes in `src/school/messages/` in both languages. The compiler rejects an unknown key.
+- `bun run embed` minifies every browser file and gives each page only the wording its code or HTML names. A key the server sends for the browser to translate needs its start listed in `SENT_BY_SERVER` in `scripts/embed-assets.ts`.
 - Open work is listed in [todos-frontend-ux.md](todos-frontend-ux.md).
 
 ## Tests

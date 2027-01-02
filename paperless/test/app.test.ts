@@ -332,6 +332,14 @@ describe("build", () => {
     const current = await Bun.file(new URL("../src/generated/assets.ts", import.meta.url)).text();
     expect(current === (await renderAssets())).toBe(true);
   });
+
+  test("pages get minified files with only the wording they show", async () => {
+    const { ASSETS } = await import("../src/generated/assets.ts");
+    expect(ASSETS["styles.css"]!.body).not.toContain("/*");
+    expect(ASSETS["login.js"]!.body).toContain("signIn.failed");
+    expect(ASSETS["login.js"]!.body).not.toContain("stock.opening");
+    for (const { body } of Object.values(ASSETS)) expect(body).not.toContain("sourceMappingURL");
+  });
 });
 
 describe("claude.ai connector: OAuth + MCP", () => {
@@ -563,7 +571,7 @@ describe("graceful errors", () => {
     const results = await Promise.allSettled(stores.map((s) => s.migrate()));
     expect(results.every((r) => r.status === "fulfilled")).toBe(true);
     const appliedOnce = results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
-    expect(appliedOnce.sort()).toEqual(["001_init.sql", "002_short_url.sql", "003_oauth.sql", "004_school.sql"]);
+    expect(appliedOnce.sort()).toEqual(["001_init.sql", "002_short_url.sql", "003_oauth.sql", "004_school.sql", "005_meal_balances.sql"]);
     await Promise.all(stores.map((s) => s.close()));
     const cleanup = new SQL(DB_URL);
     await cleanup.unsafe("DROP SCHEMA race CASCADE");

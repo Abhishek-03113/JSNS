@@ -58,7 +58,7 @@ export function registerSchoolRoutes(router: Router<Ctx>, requireUser: (ctx: Ctx
     return json({ school: await ctx.schools.create(user, parseSchool(body), parseNewId(body)) }, 201);
   });
 
-  read("", async ({ records }) => ({ school: await records.school(), classes: await records.classes(), staff: await records.staff(), users: await records.users() }));
+  read("", ({ records }) => records.overview());
   write("PUT", "", ({ records, body }) => records.updateSchool(parseSchool(body)));
   write("POST", "/users", ({ records, body }) => records.addUser(parseEmail(body)));
   write("DELETE", "/users/:email", ({ records, params }) => records.removeUser(parseEmail({ email: params.email })));
