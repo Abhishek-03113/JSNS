@@ -11,7 +11,7 @@
 import { readdirSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import type { BunPlugin } from "bun";
-import { APP_NAME, OPERATOR, SUPPORT_EMAIL } from "../src/brand.ts";
+import { APP_NAME, GITHUB_URL, OPERATOR, PORTFOLIO_URL, SUPPORT_EMAIL } from "../src/brand.ts";
 
 const root = join(import.meta.dir, "..");
 const web = join(root, "src", "web");
@@ -66,17 +66,18 @@ export async function renderAssets(): Promise<string> {
     "styles.css": asset(await bundle(join("styles", "index.css")), "text/css; charset=utf-8"),
     "favicon.svg": asset(await read(join(web, "favicon.svg")), "image/svg+xml"),
   };
-  // Every page shares head.html, and signed-in pages header.html. Pages take the app's name from src/brand.ts and point at /assets/<name>?v=<hash>, so assets can be cached forever and still update.
-  const [head, header] = await Promise.all(["head.html", "header.html"].map((name) => read(join(web, name))));
+  // Every page shares head.html and ends with credit.html, and signed-in pages share header.html. Pages take the app's name from src/brand.ts and point at /assets/<name>?v=<hash>, so assets can be cached forever and still update.
+  const [head, header, credit] = await Promise.all(["head.html", "header.html", "credit.html"].map((name) => read(join(web, name))));
+  const foot = credit!.replace("{{PORTFOLIO_URL}}", PORTFOLIO_URL).replace("{{GITHUB_URL}}", GITHUB_URL) + "</body>";
   const versioned = (html: string) =>
     html.replace(/\/assets\/([a-z0-9.-]+)(?=["'])/g, (m, name: string) => (assets[name] ? `/assets/${name}?v=${assets[name]!.hash}` : m));
   for (const page of PAGES) {
-    const html = (await read(join(web, `${page}.html`))).replace("{{HEAD}}", head!.trim()).replace("{{HEADER}}", header!.trim()).replaceAll("{{APP_NAME}}", APP_NAME).replace(/\n\s+/g, "\n");
+    const html = (await read(join(web, `${page}.html`))).replace("{{HEAD}}", head!.trim()).replace("{{HEADER}}", header!.trim()).replaceAll("{{APP_NAME}}", APP_NAME).replace("</body>", foot).replace(/\n\s+/g, "\n");
     assets[`${page}.js`] = asset(await pageScript(page, html), "text/javascript; charset=utf-8");
     assets[`${page}.html`] = asset(versioned(html), "text/html; charset=utf-8");
   }
   for (const page of LEGAL_PAGES) {
-    const html = (await read(join(web, `${page}.html`))).replace("{{HEAD}}", head!.trim()).replaceAll("{{APP_NAME}}", APP_NAME).replaceAll("{{OPERATOR}}", OPERATOR).replaceAll("{{SUPPORT_EMAIL}}", SUPPORT_EMAIL);
+    const html = (await read(join(web, `${page}.html`))).replace("{{HEAD}}", head!.trim()).replaceAll("{{APP_NAME}}", APP_NAME).replaceAll("{{OPERATOR}}", OPERATOR).replaceAll("{{SUPPORT_EMAIL}}", SUPPORT_EMAIL).replace("</body>", foot);
     assets[`${page}.html`] = asset(versioned(html.replace(/\n\s+/g, "\n")), "text/html; charset=utf-8");
   }
   const migrationsDir = join(root, "migrations");

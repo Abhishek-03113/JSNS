@@ -27,3 +27,11 @@
 .page-title { margin: 0; font: 500 32px/36px var(--font-serif); letter-spacing: -0.01em; }
 .page-head .row { gap: 12px; }
 .workspace { display: flex; flex-direction: column; gap: 24px; }
+
+/* Who made it. Sticking to 100vh keeps it at the foot of the window on short pages. */
+body { min-height: 100vh; }
+.credit { position: sticky; top: 100vh; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding-bottom: env(safe-area-inset-bottom, 0px); border-top: 1px solid var(--border-subtle); color: var(--text-secondary); font-size: var(--text-sm); white-space: nowrap; }
+.credit a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; color: var(--text-primary); font-weight: 600; text-decoration: none; }
+.credit a:hover { color: var(--text-accent); }
+.credit .credit-github { min-width: 44px; margin-left: -8px; }
+.credit-bar { color: var(--border-default); }
