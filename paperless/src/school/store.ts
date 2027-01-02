@@ -2,6 +2,7 @@
 import { isDeepStrictEqual } from "node:util";
 import type { SQL, TransactionSQL } from "bun";
 import type { User } from "../db.ts";
+import { Recent } from "../recent.ts";
 import type { AttendanceRecord, SchoolClass } from "./attendance.ts";
 import { firstDateOf } from "./calendar.ts";
 import { schoolError, type ClassInput, type SchoolInput } from "./input.ts";
@@ -50,7 +51,13 @@ const jsonOrNull = (value: unknown) => (value == null ? null : JSON.stringify(va
 /** Postgres reports which constraint a duplicate or dangling row broke. */
 const brokeConstraint = (error: unknown, name: string) => error instanceof Error && (error as { constraint?: string }).constraint === name;
 
+/** Two parts that can't contain a space, so keys can't be confused. */
+const memberKey = (schoolId: string, email: string) => `${schoolId} ${email}`.toLowerCase();
+
 export class SchoolStore {
+  /** Who was found to have access to which school. */
+  private readonly members = new Recent<true>();
+
   constructor(private readonly sql: SQL) {}
 
   async list(user: User): Promise<SchoolListing[]> {
@@ -73,23 +80,33 @@ export class SchoolStore {
     return isNew ? { id, ...input } : (await this.open(user, id)).school();
   }
 
-  /** For reading. */
+  /** For reading. Access may have been checked up to 30 seconds ago. */
   async open(user: User, schoolId: string): Promise<SchoolRecords> {
-    const [row] = await this.sql`SELECT 1 FROM school_users WHERE school_id = ${schoolId} AND email = lower(${user.email})`;
-    if (!row) throw schoolError(404, "not_found");
+    const isMember = await this.members.get(memberKey(schoolId, user.email), async () => {
+      const [row] = await this.sql`SELECT 1 FROM school_users WHERE school_id = ${schoolId} AND email = lower(${user.email})`;
+      return row ? { value: true } : null;
+    });
+    if (!isMember) throw schoolError(404, "not_found");
     return new SchoolRecords(this.sql, schoolId, user);
   }
 
-  /** For writing: one transaction, with changes to the same school taking turns so that checks hold until commit. */
+  /** For writing: one transaction, with changes to the same school taking turns so that checks hold until commit. Access is always checked here, never remembered. */
   async change<T>(user: User, schoolId: string, work: (records: SchoolRecords) => Promise<T>): Promise<T> {
-    return this.sql.begin(async (tx) => {
+    const removed = new Set<string>();
+    const done = this.sql.begin(async (tx) => {
       const [row] = await tx`
         SELECT 1 FROM schools s WHERE s.id = ${schoolId}
           AND EXISTS (SELECT 1 FROM school_users u WHERE u.school_id = s.id AND u.email = lower(${user.email}))
         FOR UPDATE`;
       if (!row) throw schoolError(404, "not_found");
-      return work(new SchoolRecords(tx, schoolId, user));
+      return work(new SchoolRecords(tx, schoolId, user, removed));
     });
+    try {
+      return await done;
+    } finally {
+      // After the commit, and also when its answer was lost.
+      if (removed.size) this.members.forget((key) => removed.has(key));
+    }
   }
 }
 
@@ -99,6 +116,8 @@ export class SchoolRecords {
     private readonly sql: SQL | TransactionSQL,
     private readonly schoolId: string,
     private readonly user: User,
+    /** Filled with the access taken away in this transaction. */
+    private readonly removed = new Set<string>(),
   ) {}
 
   async log(subject: AuditSubject, before: unknown, after: unknown) {
@@ -144,6 +163,7 @@ export class SchoolRecords {
     if (!users.includes(email)) throw schoolError(404, "not_found");
     if (users.length === 1) throw schoolError(409, "last_user");
     await this.sql`DELETE FROM school_users WHERE school_id = ${this.schoolId} AND email = ${email}`;
+    this.removed.add(memberKey(this.schoolId, email));
     await this.log("user", { email }, null);
   }
 

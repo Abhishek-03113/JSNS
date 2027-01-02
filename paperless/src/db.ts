@@ -2,6 +2,7 @@ import { SQL } from "bun";
 import { MIGRATIONS } from "./assets.ts";
 import { randomToken, sha256 } from "./crypto.ts";
 import type { FormPayload } from "./mcq/script.ts";
+import { Recent } from "./recent.ts";
 
 export interface User {
   id: string;
@@ -64,6 +65,8 @@ const OAUTH_STATE_TTL = "10 minutes";
 
 export class Store {
   readonly sql: SQL;
+  /** By session hash. */
+  private readonly sessions = new Recent<User>();
 
   /**
    * @param url postgres:// connection string. For Supabase use the pooler URL; prepared statements are
@@ -107,6 +110,8 @@ export class Store {
       ON CONFLICT (google_sub) DO UPDATE SET email = excluded.email, name = excluded.name,
         picture = excluded.picture, updated_at = now()
       RETURNING *`;
+    // Access to schools goes by email, which may just have changed.
+    this.sessions.forget((_, user) => user.id === row.id);
     return row as User;
   }
 
@@ -169,8 +174,30 @@ export class Store {
     return (row as User) ?? null;
   }
 
+  /**
+   * As `userForSession`, but the answer may be up to 30 seconds old. Only for reading school records: the
+   * Google tokens in it may be out of date, and a change must not be made with a session that has ended.
+   */
+  async recentUserForSession(token: string): Promise<User | null> {
+    const hash = sha256(token);
+    return this.sessions.get(hash, async () => {
+      const [row] = await this.sql`
+        SELECT u.*, s.expires_at AS session_expires_at FROM sessions s JOIN users u ON u.id = s.user_id
+        WHERE s.id_hash = ${hash} AND s.expires_at > now()`;
+      if (!row) return null;
+      const { session_expires_at, ...user } = row;
+      return { value: user as User, expiresAt: new Date(session_expires_at) };
+    });
+  }
+
   async deleteSession(token: string) {
-    await this.sql`DELETE FROM sessions WHERE id_hash = ${sha256(token)}`;
+    const hash = sha256(token);
+    try {
+      await this.sql`DELETE FROM sessions WHERE id_hash = ${hash}`;
+    } finally {
+      // Also when the answer was lost, as the session may be gone.
+      this.sessions.forget((key) => key === hash);
+    }
   }
 
   // API tokens: shown once, stored as a hash

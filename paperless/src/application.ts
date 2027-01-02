@@ -479,7 +479,9 @@ export async function createApp(cfg: Config, deps: { store?: Store } = {}): Prom
         sessionToken = parseCookies(req)[SESSION_COOKIE] || null;
         // Static files never need to know who is asking: skip the session lookup (a database trip).
         const needsUser = !path.startsWith("/assets/") && path !== "/healthz";
-        const user = sessionToken && needsUser ? await store.userForSession(sessionToken) : null;
+        // Reading a school may use a recent answer; everything else asks the database.
+        const isSchoolRead = req.method === "GET" && /^\/api\/schools(\/|$)/.test(path);
+        const user = sessionToken && needsUser ? await (isSchoolRead ? store.recentUserForSession(sessionToken) : store.userForSession(sessionToken)) : null;
         if (user) auth = { user, via: "session" };
         // Cookie-authenticated writes must come from this site (CSRF guard).
         if (!["GET", "HEAD"].includes(req.method)) {

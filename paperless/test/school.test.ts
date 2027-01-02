@@ -1,8 +1,8 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:test";
 import { SQL } from "bun";
 import { inflateRawSync } from "node:zlib";
 import { createApp, type App } from "../src/application.ts";
-import { loadConfig } from "../src/config.ts";
+import { loadConfig, type Config } from "../src/config.ts";
 import type { Report } from "../src/documents/report.ts";
 import { addDays, today } from "../src/school/calendar.ts";
 import { DEFAULT_NORMS } from "../src/school/meals/defaultNorms.ts";
@@ -15,6 +15,7 @@ const SUNDAY = "2026-12-06";
 
 let google: MockGoogle;
 let app: App;
+let config: Config;
 let teacher: string;
 let stranger: string;
 let school: string;
@@ -48,9 +49,8 @@ beforeAll(async () => {
   const reset = new SQL(DB_URL);
   await reset.unsafe("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
   await reset.close();
-  app = await createApp(
-    loadConfig({ BASE_URL: BASE, GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret", SESSION_SECRET: "x".repeat(40), APPS_SCRIPT_EXECUTOR_ID: "executor", DATABASE_URL: DB_URL, ...mockEnv(google) }),
-  );
+  config = loadConfig({ BASE_URL: BASE, GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret", SESSION_SECRET: "x".repeat(40), APPS_SCRIPT_EXECUTOR_ID: "executor", DATABASE_URL: DB_URL, ...mockEnv(google) });
+  app = await createApp(config);
   teacher = await signIn("teacher@example.com");
   stranger = await signIn("stranger@example.com");
   const created = await ok("POST", "/api/schools", { name: "जि.प. प्राथमिक शाळा", profile: { cluster: "केंद्र १", block: "तालुका १" } });
@@ -80,6 +80,32 @@ describe("access", () => {
     await ok("DELETE", school + "/users/stranger%40example.com");
     expect((await call("GET", school, undefined, stranger)).status).toBe(404);
     expect(await refusal("DELETE", school + "/users/teacher%40example.com")).toEqual([409, "last_user"]);
+  });
+
+  test("another server instance stops reading within 30 seconds of losing access, and can't write at all", async () => {
+    const other = await createApp(config);
+    const from = (cookie: string, method: string, body?: unknown) =>
+      other.fetch(new Request(BASE + school + (method === "GET" ? "" : "/attendance"), { method, headers: { cookie, origin: BASE, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) }));
+    try {
+      await ok("POST", school + "/users", { email: "stranger@example.com" });
+      expect((await from(stranger, "GET")).status).toBe(200);
+      await ok("DELETE", school + "/users/stranger%40example.com");
+      expect((await from(stranger, "PUT", mark(TUESDAY, { "1A": [30, 0] }))).status).toBe(404);
+      setSystemTime(new Date(Date.now() + 31_000));
+      expect((await from(stranger, "GET")).status).toBe(404);
+      setSystemTime();
+
+      const leaving = await signIn("teacher@example.com");
+      expect((await from(leaving, "GET")).status).toBe(200);
+      await app.fetch(new Request(BASE + "/auth/logout", { method: "POST", headers: { cookie: leaving, origin: BASE } }));
+      expect((await call("GET", school, undefined, leaving)).status).toBe(401);
+      expect((await from(leaving, "PUT", mark(TUESDAY, { "1A": [30, 0] }))).status).toBe(401);
+      setSystemTime(new Date(Date.now() + 31_000));
+      expect((await from(leaving, "GET")).status).toBe(401);
+    } finally {
+      setSystemTime();
+      await other.close();
+    }
   });
 
   test("another school's class can't be marked or used", async () => {

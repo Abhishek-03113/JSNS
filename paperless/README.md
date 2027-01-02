@@ -72,6 +72,10 @@ produced (`test/fixtures/meal-workbook-figures.json`), so the spreadsheet itself
 There are no roles. Whoever adds a school can add other Google accounts to it, and everyone added can see and
 edit that school. Every change is listed under Activity with its old and new values.
 
+Who is signed in and which schools they may open are remembered for up to 30 seconds (`src/recent.ts`), for reading
+school records only. Signing out or losing access takes effect at once on the server instance that handled it and
+within 30 seconds on others. Changes always check the database.
+
 ## Answer suggestions (optional, not configured)
 
 The artifact can fill in missing answers and double-check the key with Claude. The app doesn't do
