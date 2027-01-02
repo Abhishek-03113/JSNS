@@ -1,6 +1,7 @@
 // The two pages needed before connecting are the same build the server serves.
 // Inline their local assets so the example and file picker also work offline.
 import {ASSETS} from '../paperless/src/generated/assets.ts';
+import {ORIGIN} from './api.ts';
 
 export const local = 'https://paperless.invalid/';
 export function page(name: 'login' | 'builder') {
@@ -26,6 +27,8 @@ export function page(name: 'login' | 'builder') {
 
   // Follow the language switch on the shared header.
   html = html.replace('</head>', '<style>html:lang(mr) .en,html:lang(en) .mr{display:none}</style></head>');
+  // These open in the phone's browser: the bundled page has no site of its own to go back to.
+  html = html.replace(/href="(\/(?:privacy|terms|delete-account))"/g, `href="${ORIGIN}$1" target="_blank"`);
   if (name === 'login') {
     html = html.replace(
       '</body>',

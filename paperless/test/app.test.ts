@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:tes
 import { SQL } from "bun";
 import { createRequire } from "node:module";
 import { createApp, type App } from "../src/application.ts";
+import { SUPPORT_EMAIL } from "../src/brand.ts";
 import { sha256 } from "../src/crypto.ts";
 import { GOOGLE_SCOPES, loadConfig } from "../src/config.ts";
 import { buildScript, validatePayload, type FormPayload } from "../src/mcq/script.ts";
@@ -641,6 +642,26 @@ describe("answer suggestions slot", () => {
     const r = await call("POST", "/api/answers/suggest", { cookie, body: { questions: [{ index: 0, question: "Q", options: ["a", "b"] }] } });
     expect(r.status).toBe(501);
     expect(((await r.json()) as any).error.code).toBe("not_configured");
+  });
+});
+
+describe("privacy, terms and account deletion", () => {
+  test("are open to everyone, linked from the home page and name who to write to", async () => {
+    const home = await (await call("GET", "/")).text();
+    for (const path of ["/privacy", "/terms", "/delete-account"]) {
+      expect(home).toContain(`href="${path}"`);
+      const response = await call("GET", path);
+      expect(response.status).toBe(200);
+      const html = await response.text();
+      expect(html).toContain(SUPPORT_EMAIL);
+      expect(html).not.toContain("{{");
+    }
+  });
+
+  test("the privacy policy names every Google permission the app asks for", async () => {
+    const html = await (await call("GET", "/privacy")).text();
+    const named: Record<string, string> = { openid: "sign you in", email: "email", profile: "profile picture", forms: "Google Forms,", "script.projects": "Apps Script projects", "script.deployments": "deployments" };
+    for (const scope of GOOGLE_SCOPES) expect(html).toContain(named[scope.replace("https://www.googleapis.com/auth/", "")] ?? `no wording for ${scope}`);
   });
 });
 

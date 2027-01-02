@@ -74,7 +74,10 @@ export default function App() {
           thirdPartyCookiesEnabled={false}
           originWhitelist={[ORIGIN, local]}
           onOpenWindow={({nativeEvent: {targetUrl}}) => {
-            if (!session) return;
+            if (!session) {
+              if (isPaperless(targetUrl)) Linking.openURL(targetUrl).catch(() => Alert.alert('Unable to open the link.'));
+              return;
+            }
             if (/^https:\/\/(docs\.google\.com|forms\.gle)\//.test(targetUrl))
               Linking.openURL(targetUrl).catch(() => Alert.alert('Unable to open the link.'));
             else if (isPaperless(targetUrl))
